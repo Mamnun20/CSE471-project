@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>{% block title %}BharaKorbo{% endblock %}</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          brand: {
+            50: "#EFF5F3",
+            100: "#DCEAE6",
+            600: "#0F5C56",
+            700: "#0B453F",
+            900: "#0A2E2A",
+          },
+          marigold: {
+            400: "#E8A33D",
+            500: "#D6902A",
+          },
+        },
+        fontFamily: {
+          display: ["Poppins", "sans-serif"],
+          body: ["Inter", "sans-serif"],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  :root {
+    --bg: #FAF9F4;
+    --paper: #FDFCF8;
+    --ink: #1C211B;
+    --ink-soft: #57635A;
+    --forest: #2F4A3C;
+    --forest-light: #4C6B57;
+    --mustard: #B8752A;
+    --mustard-light: #E8B563;
+    --mustard-bg: #FBEED9;
+    --line: #DEDACB;
+    --line-strong: #C7C1AC;
+    --shadow: 0 1px 2px rgba(28,33,27,0.06), 0 8px 24px -12px rgba(28,33,27,0.18);
+  }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background-color: #fcfbf7;
+    background-image: radial-gradient(circle at 1px 1px, rgba(28,33,27,0.045) 1px, transparent 0);
+    background-size: 22px 22px;
+    color: var(--ink);
+  }
+
+  .font-display { font-family: 'Poppins', sans-serif; }
+  .font-serif-display { font-family: 'Fraunces', serif; }
+
+  .dashboard-shell {
+    background: var(--paper);
+    border: 1.5px solid var(--line-strong);
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+    padding: 24px;
+  }
+
+  .dashboard-block {
+    background: var(--paper);
+    border: 1.5px solid var(--line);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+  }
+
+  .dashboard-title {
+    font-family: 'Fraunces', serif;
+    font-size: 1.8rem;
+    line-height: 1.15;
+    color: var(--forest);
+    letter-spacing: -0.02em;
+  }
+
+  .dashboard-sub {
+    font-size: 0.95rem;
+    color: var(--ink-soft);
+  }
+
+  .dashboard-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: var(--mustard-bg);
+    color: var(--mustard);
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  .dashboard-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1.5px solid var(--line);
+    color: var(--ink-soft);
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  .dashboard-chip.active {
+    background: var(--forest);
+    color: #f3f0e4;
+    border-color: var(--forest);
+  }
+
+  .dashboard-card {
+    border: 1.5px solid var(--line);
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+  }
+
+  .dashboard-input {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 0.95rem;
+  }
+
+  .dashboard-input:focus {
+    outline: none;
+    border-color: var(--forest-light);
+    box-shadow: 0 0 0 3px rgba(76,107,87,0.12);
+  }
+
+  .dashboard-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    padding: 10px 16px;
+    font-weight: 600;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .dashboard-btn:hover {
+    transform: translateY(-1px);
+  }
+
+  .dashboard-btn-primary {
+    background: var(--forest);
+    color: #f3f0e4;
+  }
+
+  .dashboard-btn-primary:hover {
+    background: var(--forest-light);
+  }
+
+  .dashboard-btn-secondary {
+    background: var(--mustard);
+    color: white;
+  }
+
+  .dashboard-btn-secondary:hover {
+    background: #a2661f;
+  }
+
+  .profile-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px 6px 6px;
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+  }
+
+  .profile-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--forest), var(--forest-light));
+    color: #f8f4e8;
+    font-weight: 700;
+    font-size: 0.95rem;
+  }
+</style>
+</head>
+<body class="bg-brand-50 text-brand-900 min-h-screen flex flex-col">
+
+<nav class="bg-white/90 border-b border-brand-100 backdrop-blur-sm">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+    <a href="{{ url_for('dashboard_redirect') }}" class="flex items-center gap-2">
+      <svg width="30" height="30" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M6 11C6 8 9 5 15 5C21 5 24 8 24 11" stroke="#0F5C56" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M9 5L6 11L2 9" stroke="#0F5C56" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M24 19C24 22 21 25 15 25C9 25 6 22 6 19" stroke="#E8A33D" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M21 25L24 19L28 21" stroke="#E8A33D" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="font-display font-700 text-xl text-brand-700">BharaKorbo</span>
+    </a>
+    <div class="flex items-center gap-3">
+      {% if session.get('user_id') %}
+        {% set profile_route = url_for('lender.profile') if session.get('role') == 'Lender' else url_for('renter.profile') %}
+        <a href="{{ profile_route }}" class="profile-pill">
+          <span class="profile-avatar">{{ (current_user.name if current_user else session.get('name', 'U'))[:1]|upper }}</span>
+          <span class="hidden sm:block text-sm font-medium text-brand-900">{{ session.get('name') }}</span>
+        </a>
+        <a href="{{ url_for('logout') }}" class="text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 px-4 py-2 rounded-lg transition-colors">
+          Log out
+        </a>
+      {% else %}
+        <a href="{{ url_for('login') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900">Log in</a>
+        <a href="{{ url_for('register') }}" class="text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 px-4 py-2 rounded-lg transition-colors">
+          Sign up
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</nav>
+
+<main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+  {% if landing %}
+    <div class="dashboard-shell grid gap-8 lg:grid-cols-[1.1fr_0.9fr] items-center">
+      <div class="space-y-6">
+        <div class="inline-flex items-center rounded-full border border-brand-100 bg-white px-3 py-1 text-sm font-medium text-brand-700 shadow-sm">
+          Borrow what you need. Lend what you own.
+        </div>
+        <div class="space-y-4">
+          <h1 class="font-display text-4xl sm:text-5xl font-bold leading-tight text-brand-700">
+            Make sharing simple.
+          </h1>
+          <p class="text-lg text-brand-900/70 max-w-2xl">
+            BharaKorbo helps renters and lenders connect around everyday items, from tools to party gear, without the hassle of buying everything new.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <a href="{{ url_for('register') }}" class="rounded-lg bg-brand-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">
+            Create an account
+          </a>
+          <a href="{{ url_for('login') }}" class="rounded-lg border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-700 transition hover:bg-brand-50">
+            Log in
+          </a>
+        </div>
+      </div>
+
+      <div class="rounded-[24px] border border-brand-100 bg-white p-8 shadow-sm">
+        <h2 class="font-display text-2xl font-semibold text-brand-700">Why people use BharaKorbo</h2>
+        <ul class="mt-5 space-y-3 text-sm text-brand-900/70">
+          <li class="flex gap-3"><span class="mt-1 h-2.5 w-2.5 rounded-full bg-marigold-500"></span>Quickly list items you want to lend.</li>
+          <li class="flex gap-3"><span class="mt-1 h-2.5 w-2.5 rounded-full bg-marigold-500"></span>Find nearby rentals for one-time needs.</li>
+          <li class="flex gap-3"><span class="mt-1 h-2.5 w-2.5 rounded-full bg-marigold-500"></span>Keep everything organized from one simple dashboard.</li>
+        </ul>
+      </div>
+    </div>
+  {% else %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="mb-6 space-y-2">
+          {% for category, message in messages %}
+            <div class="px-4 py-3 rounded-lg text-sm font-medium border
+              {% if category == 'error' %} bg-red-50 text-red-700 border-red-200
+              {% else %} bg-brand-50 text-brand-700 border-brand-100 {% endif %}">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  {% endif %}
+</main>
+
+<footer class="border-t border-brand-100 bg-white/80 backdrop-blur-sm">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 text-xs text-brand-900/50">
+    BharaKorbo &mdash;
+  </div>
+</footer>
+
+</body>
+</html>

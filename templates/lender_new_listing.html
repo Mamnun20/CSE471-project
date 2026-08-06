@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Create a listing &middot; BharaKorbo{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell max-w-5xl mx-auto space-y-6">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <div class="dashboard-pill mb-2">Make a new listing</div>
+      <h1 class="dashboard-title">Create a fresh listing</h1>
+      <p class="dashboard-sub mt-2">Add a title, photos, price, and a pickup location you can confirm on Google Maps.</p>
+    </div>
+    <a href="{{ url_for('lender.lender_dashboard') }}" class="dashboard-btn dashboard-btn-secondary">Back to dashboard</a>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
+    <div class="dashboard-card p-6">
+      <form method="POST" action="{{ url_for('lender.new_listing') }}" enctype="multipart/form-data" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Item name</label>
+          <input type="text" name="name" required class="dashboard-input" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Condition</label>
+          <select name="condition" required class="dashboard-input">
+            <option value="">Select condition</option>
+            <option value="New">New</option>
+            <option value="Like New">Like New</option>
+            <option value="Good">Good</option>
+            <option value="Fair">Fair</option>
+            <option value="Worn">Worn</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Description</label>
+          <textarea name="description" rows="3" placeholder="Describe the item, pickup details, or rental notes" class="dashboard-input"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Pickup location</label>
+          <input id="locationInput" type="text" name="location" placeholder="House 12, Road 4, Dhanmondi" class="dashboard-input" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Media (local images)</label>
+          <input type="file" name="media_files" accept="image/*" multiple class="w-full rounded-xl border border-dashed border-brand-100 bg-brand-50 px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Media URLs (optional)</label>
+          <input type="text" name="media" placeholder="https://example.com/photo.jpg" class="dashboard-input" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Rental fee (per day)</label>
+          <input type="number" name="rental_fee" min="0" step="0.01" required class="dashboard-input" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Available from</label>
+            <input type="date" name="available_from" class="dashboard-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Available to</label>
+            <input type="date" name="available_to" class="dashboard-input" />
+          </div>
+        </div>
+
+        <button type="submit" class="dashboard-btn dashboard-btn-secondary w-full">List item</button>
+      </form>
+    </div>
+
+    <div class="space-y-4">
+      <div class="dashboard-card p-6">
+        <h2 class="font-display font-600 text-lg text-brand-900 mb-3">How to pin the pickup spot</h2>
+        <ol class="space-y-2 text-sm text-brand-900/70">
+          <li>1. Type the address or landmark manually in the pickup location box.</li>
+          <li>2. Use the preview map below to confirm the place looks correct.</li>
+          <li>3. If you want to double-check it, open the Google Maps link in a new tab.</li>
+          <li>4. Save the listing once the location looks right.</li>
+        </ol>
+      </div>
+
+      <div class="dashboard-card p-6">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display font-600 text-lg text-brand-900">Map preview</h2>
+          <a id="maps-link" href="https://www.google.com/maps" target="_blank" rel="noopener" class="text-sm font-medium text-brand-700 hover:text-brand-900">Open in Maps</a>
+        </div>
+
+        {% if config.get('GOOGLE_MAPS_API_KEY') %}
+          <iframe id="mapFrame" class="mt-3 h-56 w-full rounded-xl border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+        {% else %}
+          <iframe id="mapFrame" class="mt-3 h-56 w-full rounded-xl border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          <p class="mt-2 text-xs text-brand-900/60">No API key is set yet, so the preview uses Google Maps search as a fallback.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const locationInput = document.getElementById('locationInput');
+  const mapsLink = document.getElementById('maps-link');
+  const mapFrame = document.getElementById('mapFrame');
+  const apiKey = '{{ config.get("GOOGLE_MAPS_API_KEY", "") }}';
+
+  const updateMap = () => {
+    const query = encodeURIComponent(locationInput.value.trim() || 'Dhaka, Bangladesh');
+    mapsLink.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
+    mapFrame.src = apiKey
+      ? `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${query}`
+      : `https://www.google.com/maps?q=${query}&output=embed`;
+  };
+
+  locationInput.addEventListener('input', updateMap);
+  updateMap();
+</script>
+{% endblock %}
