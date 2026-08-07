@@ -59,6 +59,13 @@ def current_user():
         return None
     return User.objects(id=user_id).first()
 
+#23101007
+@app.context_processor
+def inject_current_user():
+    return {"current_user": current_user()}
+
+#23101007
+
 
 # --- Root / role-based redirect ------------------------------------------
 @app.route("/")

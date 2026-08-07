@@ -1,0 +1,113 @@
+<!--#23101007-->
+{% extends "base.html" %}
+{% block title %}{{ lender.name }} &middot; BharaKorbo{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell space-y-6">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <div class="dashboard-pill mb-3">Public lender profile</div>
+      <h1 class="dashboard-title">{{ lender.name }}</h1>
+      <p class="dashboard-sub mt-2">See live items, renter feedback, and open pickup windows before you contact the lender.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="{{ url_for('renter.renter_dashboard') }}" class="dashboard-btn dashboard-btn-secondary">Back to browse</a>
+    </div>
+  </div>
+
+  <div class="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+    <div class="space-y-6">
+      <div class="dashboard-card p-5">
+        <div class="flex items-start gap-4">
+          {% if lender.profile_picture %}
+            <img src="{{ lender.profile_picture }}" alt="{{ lender.name }}" class="h-20 w-20 rounded-2xl object-cover border border-brand-100" />
+          {% else %}
+            <div class="profile-avatar h-20 w-20 text-2xl">{{ lender.name[:1]|upper }}</div>
+          {% endif %}
+          <div class="space-y-1">
+            <p class="font-medium text-brand-900">{{ lender.name }}</p>
+            <p class="text-sm text-brand-900/60">{{ lender.email }}</p>
+            <p class="text-sm text-brand-900/60">{{ lender.phone }}</p>
+            <p class="text-sm text-brand-900/60">{{ lender.review_count }} renter reviews</p>
+          </div>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <span class="dashboard-pill">{{ "%.1f"|format(lender.average_rating) }} average rating</span>
+          <span class="dashboard-pill">{{ items|length }} active listings</span>
+        </div>
+      </div>
+
+      <div class="dashboard-card p-5">
+        <h2 class="font-display font-600 text-lg text-brand-900">All published time slots</h2>
+        {% if not slots %}
+          <p class="mt-3 text-sm text-brand-900/50">No time slots are available yet.</p>
+        {% else %}
+          <div class="mt-4 space-y-3">
+            {% for slot in slots %}
+              <div class="rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm text-brand-900/70">
+                <p class="font-medium text-brand-900">{{ slot.item.name }}</p>
+                <p>{{ slot.starts_at.strftime('%d %b %Y %I:%M %p') }} - {{ slot.ends_at.strftime('%I:%M %p') }}</p>
+                {% if slot.note %}<p class="mt-1 text-xs text-brand-900/50">{{ slot.note }}</p>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="dashboard-card p-5">
+        <h2 class="font-display font-600 text-lg text-brand-900">Reviews</h2>
+        {% if not reviews %}
+          <p class="mt-3 text-sm text-brand-900/50">No renter reviews have been posted for this lender yet.</p>
+        {% else %}
+          <div class="mt-4 space-y-3">
+            {% for review in reviews %}
+              <div class="rounded-xl border border-brand-100 bg-brand-50 p-3">
+                <div class="flex items-center justify-between gap-3">
+                  <p class="text-sm font-medium text-brand-900">{{ review.reviewer.name }}</p>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ review.rating }}/5</span>
+                </div>
+                {% if review.comment %}<p class="mt-2 text-sm text-brand-900/70">{{ review.comment }}</p>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="space-y-6">
+      <div class="dashboard-card p-5">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display font-600 text-lg text-brand-900">Listings</h2>
+          <span class="dashboard-pill">{{ items|length }} total</span>
+        </div>
+        {% if not items %}
+          <p class="mt-3 text-sm text-brand-900/50">This lender has not published any items yet.</p>
+        {% else %}
+          <div class="mt-4 grid gap-3 sm:grid-cols-2">
+            {% for item in items %}
+              <a href="{{ url_for('renter.item_detail', item_id=item.id) }}" class="overflow-hidden rounded-2xl border border-brand-100 bg-brand-50 hover:bg-white">
+                <div class="aspect-[4/3] bg-white">
+                  {% if item.media %}
+                    <img src="{{ item.media[0] }}" alt="{{ item.name }}" class="h-full w-full object-cover" />
+                  {% else %}
+                    <div class="flex h-full w-full items-center justify-center text-xs text-brand-700">No image</div>
+                  {% endif %}
+                </div>
+                <div class="p-3 space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-sm font-medium text-brand-900">{{ item.name }}</p>
+                    <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ item.condition }}</span>
+                  </div>
+                  <p class="text-xs text-brand-900/50">৳{{ "%.2f"|format(item.rental_fee) }} / day</p>
+                  <p class="text-xs text-brand-900/50">{{ item.review_count }} reviews</p>
+                </div>
+              </a>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+<!--#23101007-->

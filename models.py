@@ -13,6 +13,7 @@ from mongoengine import (
     FloatField,
     BooleanField,
     DateTimeField,
+    IntField,
     CASCADE,
 )
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -79,3 +80,42 @@ class WishlistItem(Document):
         "collection": "wishlist_items",
         "indexes": [{"fields": ("renter", "item"), "unique": True}],
     }
+
+#23101007
+class Review(Document):
+    """A renter review for an item and its lender."""
+
+    reviewer = ReferenceField(User, required=True, reverse_delete_rule=CASCADE)
+    item = ReferenceField(Item, required=True, reverse_delete_rule=CASCADE)
+    lender = ReferenceField(User, required=True, reverse_delete_rule=CASCADE)
+    rating = IntField(required=True, min_value=1, max_value=5)
+    comment = StringField(max_length=1000, default="")
+    created_at = DateTimeField(default=datetime.datetime.utcnow)
+
+    meta = {
+        "collection": "reviews",
+        "indexes": [
+            {"fields": ("reviewer", "item"), "unique": True},
+            "lender",
+            "item",
+            "rating",
+        ],
+    }
+
+
+class AvailabilitySlot(Document):
+    """A lender-defined time window when an item can be picked up or rented."""
+
+    lender = ReferenceField(User, required=True, reverse_delete_rule=CASCADE)
+    item = ReferenceField(Item, required=True, reverse_delete_rule=CASCADE)
+    starts_at = DateTimeField(required=True)
+    ends_at = DateTimeField(required=True)
+    note = StringField(max_length=200, default="")
+    is_booked = BooleanField(default=False)
+    created_at = DateTimeField(default=datetime.datetime.utcnow)
+
+    meta = {
+        "collection": "availability_slots",
+        "indexes": ["item", "lender", "starts_at", "ends_at"],
+    }
+#23101007
