@@ -1,9 +1,13 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
-from models import User, Item
-from modules.uploads import save_upload_file
 import datetime
+from collections import defaultdict
+
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+from models import User, Item, Review, AvailabilitySlot
+from modules.uploads import save_upload_file
 
 lender_bp = Blueprint("lender", __name__, template_folder="../templates")
+
+VALID_CONDITIONS = ("New", "Like New", "Good", "Fair", "Worn")
 
 
 def current_user():
@@ -32,13 +36,61 @@ def role_required(role):
     return decorator
 
 
+def _parse_datetime(value):
+    if value in (None, ""):
+        return None
+    return datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M")
+
+
+def _add_item_stats(items):
+    item_ids = [item.id for item in items]
+    if not item_ids:
+        return items, {}, {}
+
+    reviews = Review.objects(item__in=item_ids).order_by("-created_at")
+    now = datetime.datetime.utcnow()
+    slots = AvailabilitySlot.objects(item__in=item_ids, is_booked=False, ends_at__gte=now).order_by("starts_at")
+
+    reviews_by_item = defaultdict(list)
+    slots_by_item = defaultdict(list)
+    review_totals = defaultdict(lambda: {"count": 0, "sum": 0})
+
+    for review in reviews:
+        reviews_by_item[str(review.item.id)].append(review)
+        review_totals[str(review.item.id)]["count"] += 1
+        review_totals[str(review.item.id)]["sum"] += review.rating
+
+    for slot in slots:
+        slots_by_item[str(slot.item.id)].append(slot)
+
+    for item in items:
+        item_reviews = reviews_by_item.get(str(item.id), [])
+        item_slots = slots_by_item.get(str(item.id), [])
+        item.review_count = len(item_reviews)
+        item.average_rating = (
+            review_totals[str(item.id)]["sum"] / review_totals[str(item.id)]["count"]
+            if review_totals[str(item.id)]["count"]
+            else 0
+        )
+        item.available_slots = item_slots
+
+    return items, reviews_by_item, slots_by_item
+
+
 @lender_bp.route("/lender/dashboard", methods=["GET", "POST"])
 @role_required("Lender")
 def lender_dashboard():
     user = current_user()
 
-    items = Item.objects(lender=user).order_by("-created_at")
-    return render_template("lender_dashboard.html", user=user, items=items)
+    items = list(Item.objects(lender=user).order_by("-created_at"))
+    items, reviews_by_item, slots_by_item = _add_item_stats(items)
+    return render_template(
+        "lender_dashboard.html",
+        user=user,
+        items=items,
+        reviews_by_item=reviews_by_item,
+        slots_by_item=slots_by_item,
+    )
 
 
 @lender_bp.route("/lender/listing/new", methods=["GET", "POST"])
@@ -57,7 +109,7 @@ def new_listing():
         available_from = request.form.get("available_from", "")
         available_to = request.form.get("available_to", "")
 
-        if not name or condition not in ("New", "Like New", "Good", "Fair", "Worn"):
+        if not name or condition not in VALID_CONDITIONS:
             flash("Item name and a valid condition are required.", "error")
             return redirect(url_for("lender.new_listing"))
 
@@ -125,6 +177,51 @@ def profile():
     return render_template("lender_profile.html", user=user, items=items)
 
 
+@lender_bp.route("/lender/items/<item_id>/slots", methods=["POST"])
+@role_required("Lender")
+#23101007
+def add_item_slot(item_id):
+    user = current_user()
+    item = Item.objects(id=item_id, lender=user).first()
+    if not item:
+        flash("Item not found.", "error")
+        return redirect(url_for("lender.lender_dashboard"))
+
+    starts_at_raw = request.form.get("starts_at", "").strip()
+    ends_at_raw = request.form.get("ends_at", "").strip()
+    note = request.form.get("note", "").strip()
+
+    try:
+        starts_at = _parse_datetime(starts_at_raw)
+        ends_at = _parse_datetime(ends_at_raw)
+    except ValueError:
+        flash("Please enter a valid time slot.", "error")
+        return redirect(url_for("lender.lender_dashboard"))
+
+    if not starts_at or not ends_at or ends_at <= starts_at:
+        flash("The slot end time must be after the start time.", "error")
+        return redirect(url_for("lender.lender_dashboard"))
+
+    AvailabilitySlot(lender=user, item=item, starts_at=starts_at, ends_at=ends_at, note=note).save()
+    flash("Availability slot added.", "success")
+    return redirect(url_for("lender.lender_dashboard"))
+#23101007
+
+@lender_bp.route("/lender/slots/<slot_id>/delete", methods=["POST"])
+@role_required("Lender")
+#23101007
+def delete_item_slot(slot_id):
+    user = current_user()
+    slot = AvailabilitySlot.objects(id=slot_id, lender=user).first()
+    if not slot:
+        flash("Availability slot not found.", "error")
+        return redirect(url_for("lender.lender_dashboard"))
+
+    slot.delete()
+    flash("Availability slot removed.", "success")
+    return redirect(url_for("lender.lender_dashboard"))
+#23101007
+
 @lender_bp.route("/lender/items/create", methods=["POST"])
 @role_required("Lender")
 def create_item():
@@ -133,13 +230,14 @@ def create_item():
     name = request.form.get("name", "").strip()
     condition = request.form.get("condition", "")
     description = request.form.get("description", "").strip()
+    location = request.form.get("location", "").strip()
     media_files = request.files.getlist("media_files")
     media_raw = request.form.get("media", "").strip()
     rental_fee = request.form.get("rental_fee", "")
     available_from = request.form.get("available_from", "")
     available_to = request.form.get("available_to", "")
 
-    if not name or condition not in ("New", "Like New", "Good", "Fair", "Worn"):
+    if not name or condition not in VALID_CONDITIONS:
         flash("Item name and a valid condition are required.", "error")
         return redirect(url_for("lender.lender_dashboard"))
 
@@ -190,6 +288,7 @@ def update_item(item_id):
     name = request.form.get("name", "").strip()
     condition = request.form.get("condition", "")
     description = request.form.get("description", "").strip()
+    location = request.form.get("location", "").strip()
     media_files = request.files.getlist("media_files")
     media_raw = request.form.get("media", "").strip()
     rental_fee = request.form.get("rental_fee", "")
@@ -197,7 +296,7 @@ def update_item(item_id):
     available_from = request.form.get("available_from", "")
     available_to = request.form.get("available_to", "")
 
-    if not name or condition not in ("New", "Like New", "Good", "Fair", "Worn"):
+    if not name or condition not in VALID_CONDITIONS:
         flash("Item name and a valid condition are required.", "error")
         return redirect(url_for("lender.lender_dashboard"))
 

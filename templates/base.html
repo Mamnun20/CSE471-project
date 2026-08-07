@@ -214,6 +214,13 @@
     </a>
     <div class="flex items-center gap-3">
       {% if session.get('user_id') %}
+      <!--#23101007-->
+        {% if session.get('role') == 'Renter' %}
+          <a href="{{ url_for('renter.renter_dashboard') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Browse</a>
+        {% elif session.get('role') == 'Lender' %}
+          <a href="{{ url_for('lender.lender_dashboard') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Dashboard</a>
+        {% endif %}
+      <!--#23101007-->
         {% set profile_route = url_for('lender.profile') if session.get('role') == 'Lender' else url_for('renter.profile') %}
         <a href="{{ profile_route }}" class="profile-pill">
           <span class="profile-avatar">{{ (current_user.name if current_user else session.get('name', 'U'))[:1]|upper }}</span>

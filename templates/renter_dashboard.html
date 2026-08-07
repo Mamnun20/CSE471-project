@@ -5,25 +5,51 @@
 <div class="dashboard-shell space-y-6">
   <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
     <div>
-      <div class="dashboard-pill mb-3">Borrowly-inspired search experience</div>
-      <h1 class="dashboard-title">Renter dashboard</h1>
-      <p class="dashboard-sub mt-2">Browse available items with a polished, image-first layout and pickup details.</p>
+      <div class="dashboard-pill mb-3">Search and filter</div>
+      <h1 class="dashboard-title">Find the right item fast</h1>
+      <p class="dashboard-sub mt-2">Search by item name, location, condition, price, and lender rating before opening the product or lender profile.</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <span class="dashboard-chip active">All items</span>
-      <span class="dashboard-chip">Nearby</span>
-      <span class="dashboard-chip">Available today</span>
+      <span class="dashboard-chip active">{{ items|length }} results</span>
+      <span class="dashboard-chip">{{ wishlist_entries|length }} saved</span>
+      <span class="dashboard-chip">Live inventory</span>
     </div>
   </div>
 
   <div class="dashboard-card p-4 sm:p-5">
-    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-      <div class="flex-1">
-        <label class="sr-only" for="item-search">Search items</label>
-        <input id="item-search" type="text" disabled placeholder="Search items (coming soon)"
-          class="dashboard-input" />
+    <form method="GET" action="{{ url_for('renter.renter_dashboard') }}" class="grid gap-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1fr_auto]">
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Search</label>
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Camera, ladder, projector..." class="dashboard-input" />
       </div>
-      <button class="dashboard-btn dashboard-btn-secondary w-full lg:w-auto">Advanced filters</button>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Location</label>
+        <input type="text" name="location" value="{{ filters.location }}" placeholder="Dhanmondi, Banani..." class="dashboard-input" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Condition</label>
+        <select name="condition" class="dashboard-input">
+          <option value="">Any</option>
+          {% for option in condition_options %}
+            <option value="{{ option }}" {% if filters.condition == option %}selected{% endif %}>{{ option }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Max price</label>
+        <input type="number" name="max_price" value="{{ filters.max_price }}" min="0" step="0.01" placeholder="500" class="dashboard-input" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Min lender rating</label>
+        <input type="number" name="min_lender_rating" value="{{ filters.min_lender_rating }}" min="0" max="5" step="0.1" placeholder="4.0" class="dashboard-input" />
+      </div>
+      <div class="flex items-end gap-2">
+        <button type="submit" class="dashboard-btn dashboard-btn-secondary w-full">Filter</button>
+      </div>
+    </form>
+    <div class="mt-3 flex flex-wrap gap-2 text-xs text-brand-900/60">
+      <a href="{{ url_for('renter.renter_dashboard') }}" class="rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5 hover:bg-white">Reset</a>
+      <span class="rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5">Opening an item shows reviews and time slots</span>
     </div>
   </div>
 
@@ -54,12 +80,12 @@
     <div class="space-y-4">
       <div class="flex items-center justify-between gap-4">
         <h2 class="font-display font-600 text-lg text-brand-900">Available items ({{ items|length }})</h2>
-        <span class="dashboard-pill">Image-first cards</span>
+        <span class="dashboard-pill">Searchable cards</span>
       </div>
 
       {% if not items %}
         <div class="dashboard-card p-10 text-center text-sm text-brand-900/50">
-          No items are available to rent right now. Check back soon.
+          No items match your filters right now. Try relaxing the rating, price, or location filters.
         </div>
       {% endif %}
 
@@ -68,19 +94,22 @@
         <article class="dashboard-card overflow-hidden flex flex-col h-full">
           <div class="aspect-[4/3] overflow-hidden bg-brand-50">
             {% if item.media %}
-              <img src="{{ item.media[0] }}" alt="{{ item.name }}" class="h-full w-full object-cover" />
+              <a href="{{ url_for('renter.item_detail', item_id=item.id) }}" class="block h-full w-full">
+                <img src="{{ item.media[0] }}" alt="{{ item.name }}" class="h-full w-full object-cover" />
+              </a>
             {% else %}
-              <div class="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-100 to-brand-50 text-center text-[11px] font-medium text-brand-700">
+              <a href="{{ url_for('renter.item_detail', item_id=item.id) }}" class="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-100 to-brand-50 text-center text-[11px] font-medium text-brand-700">
                 No image yet
-              </div>
+              </a>
             {% endif %}
           </div>
 
           <div class="flex-1 space-y-2 p-3">
             <div class="space-y-1">
               <div class="flex items-center gap-2 flex-wrap">
-                <h3 class="font-display font-600 text-sm text-brand-900">{{ item.name }}</h3>
+                <a href="{{ url_for('renter.item_detail', item_id=item.id) }}" class="font-display font-600 text-sm text-brand-900 hover:text-brand-700">{{ item.name }}</a>
                 <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ item.condition }}</span>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ "%.1f"|format(item.lender_average_rating) }} lender rating</span>
                 {% if item.is_available %}
                   <span class="text-xs px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200">Available</span>
                 {% else %}
@@ -88,12 +117,19 @@
                 {% endif %}
               </div>
               <p class="text-sm font-semibold text-brand-700">৳{{ "%.2f"|format(item.rental_fee) }} / day</p>
-              <p class="text-xs text-brand-900/50">Lent by {{ item.lender.name }}</p>
+              <p class="text-xs text-brand-900/50">Lent by <a href="{{ url_for('renter.lender_profile_public', lender_id=item.lender.id) }}" class="text-brand-700 hover:text-brand-900">{{ item.lender.name }}</a></p>
+              <p class="text-xs text-brand-900/50">{{ item.review_count }} reviews from renters</p>
               {% if item.available_from or item.available_to %}
                 <p class="text-xs text-brand-900/50">
                   Available from {{ item.available_from.strftime('%d %b %Y') if item.available_from else '—' }}
                   to {{ item.available_to.strftime('%d %b %Y') if item.available_to else '—' }}
                 </p>
+              {% endif %}
+              {% if item.location %}
+                <p class="text-xs text-brand-900/50">{{ item.location }}</p>
+              {% endif %}
+              {% if item.available_slots %}
+                <p class="text-xs text-brand-900/50">Next slot: {{ item.available_slots[0].starts_at.strftime('%d %b %I:%M %p') }} - {{ item.available_slots[0].ends_at.strftime('%I:%M %p') }}</p>
               {% endif %}
             </div>
 
@@ -116,8 +152,8 @@
             {% endif %}
 
             <div class="flex items-center justify-between gap-2">
-              <button type="button" class="dashboard-btn dashboard-btn-primary flex-1 py-2 text-xs">Rent now</button>
-              <button type="button" class="rounded-lg border border-brand-200 bg-white p-2.5 text-brand-700 hover:bg-brand-50" aria-label="Chat about this item">💬</button>
+              <a href="{{ url_for('renter.item_detail', item_id=item.id) }}" class="dashboard-btn dashboard-btn-primary flex-1 py-2 text-xs">View details</a>
+              <a href="{{ url_for('renter.lender_profile_public', lender_id=item.lender.id) }}" class="rounded-lg border border-brand-200 bg-white px-3 py-2 text-xs font-medium text-brand-700 hover:bg-brand-50">Lender</a>
             </div>
 
             <div class="flex gap-2">

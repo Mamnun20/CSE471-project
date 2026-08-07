@@ -1,0 +1,177 @@
+<!--#23101007-->
+{% extends "base.html" %}
+{% block title %}{{ item.name }} &middot; BharaKorbo{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell space-y-6">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <div class="dashboard-pill mb-3">Item details</div>
+      <h1 class="dashboard-title">{{ item.name }}</h1>
+      <p class="dashboard-sub mt-2">Open the lender profile, see the available time slots, and read renter reviews before you save it or request it.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="{{ url_for('renter.renter_dashboard') }}" class="dashboard-btn dashboard-btn-secondary">Back to browse</a>
+      <a href="{{ url_for('renter.lender_profile_public', lender_id=item.lender.id) }}" class="dashboard-btn dashboard-btn-primary">View lender profile</a>
+    </div>
+  </div>
+
+  <div class="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
+    <div class="space-y-6">
+      <div class="dashboard-card overflow-hidden">
+        <div class="grid gap-0 lg:grid-cols-[1.15fr_0.85fr]">
+          <div class="bg-brand-50 p-4">
+            {% if item.media %}
+              <img src="{{ item.media[0] }}" alt="{{ item.name }}" class="h-80 w-full rounded-2xl object-cover border border-brand-100" />
+            {% else %}
+              <div class="flex h-80 w-full items-center justify-center rounded-2xl border border-dashed border-brand-100 bg-white text-sm text-brand-700">No image uploaded yet</div>
+            {% endif %}
+          </div>
+          <div class="p-5 space-y-4">
+            <div class="space-y-2">
+              <div class="flex flex-wrap gap-2">
+                <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ item.condition }}</span>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ "%.1f"|format(item.average_rating) }} item rating</span>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ "%.1f"|format(item.lender_average_rating) }} lender rating</span>
+              </div>
+              <p class="text-2xl font-semibold text-brand-700">৳{{ "%.2f"|format(item.rental_fee) }} / day</p>
+              <p class="text-sm text-brand-900/70">Lent by <a href="{{ url_for('renter.lender_profile_public', lender_id=item.lender.id) }}" class="text-brand-700 hover:text-brand-900">{{ item.lender.name }}</a></p>
+              {% if item.location %}
+                <p class="text-sm text-brand-900/70">Pickup location: {{ item.location }}</p>
+              {% endif %}
+              {% if item.available_from or item.available_to %}
+                <p class="text-sm text-brand-900/70">
+                  Available from {{ item.available_from.strftime('%d %b %Y') if item.available_from else '—' }}
+                  to {{ item.available_to.strftime('%d %b %Y') if item.available_to else '—' }}
+                </p>
+              {% endif %}
+            </div>
+
+            <div class="rounded-2xl border border-brand-100 bg-brand-50 p-4 text-sm text-brand-900/70 space-y-2">
+              <p class="font-medium text-brand-700">Description</p>
+              <p>{{ item.description or 'No description provided yet.' }}</p>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              {% if wishlisted %}
+                <form method="POST" action="{{ url_for('renter.remove_from_wishlist', item_id=item.id) }}">
+                  <button type="submit" class="dashboard-btn dashboard-btn-primary">Wishlisted</button>
+                </form>
+              {% else %}
+                <form method="POST" action="{{ url_for('renter.add_to_wishlist', item_id=item.id) }}">
+                  <button type="submit" class="dashboard-btn dashboard-btn-secondary">Add to wishlist</button>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dashboard-card p-5">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display font-600 text-lg text-brand-900">Available time slots</h2>
+          <span class="dashboard-pill">{{ slots|length }} upcoming</span>
+        </div>
+        {% if not slots %}
+          <p class="mt-3 text-sm text-brand-900/50">No pickup slots have been published yet.</p>
+        {% else %}
+          <div class="mt-4 grid gap-3 sm:grid-cols-2">
+            {% for slot in slots %}
+              <div class="rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm text-brand-900/70">
+                <p class="font-medium text-brand-900">{{ slot.starts_at.strftime('%d %b %Y') }}</p>
+                <p>{{ slot.starts_at.strftime('%I:%M %p') }} - {{ slot.ends_at.strftime('%I:%M %p') }}</p>
+                {% if slot.note %}<p class="mt-1 text-xs text-brand-900/50">{{ slot.note }}</p>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="dashboard-card p-5">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display font-600 text-lg text-brand-900">Reviews</h2>
+          <span class="dashboard-pill">{{ reviews|length }} total</span>
+        </div>
+        {% if not reviews %}
+          <p class="mt-3 text-sm text-brand-900/50">No reviews yet. Be the first renter to rate this item.</p>
+        {% else %}
+          <div class="mt-4 space-y-3">
+            {% for review in reviews %}
+              <div class="rounded-xl border border-brand-100 bg-brand-50 p-3">
+                <div class="flex items-center justify-between gap-3">
+                  <p class="text-sm font-medium text-brand-900">{{ review.reviewer.name }}</p>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ review.rating }}/5</span>
+                </div>
+                {% if review.comment %}<p class="mt-2 text-sm text-brand-900/70">{{ review.comment }}</p>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="dashboard-card p-5">
+        <h2 class="font-display font-600 text-lg text-brand-900">Leave a review</h2>
+        <form method="POST" class="mt-4 space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Rating</label>
+            <select name="rating" required class="dashboard-input">
+              <option value="">Choose rating</option>
+              {% for value in [5, 4, 3, 2, 1] %}
+                <option value="{{ value }}" {% if existing_review and existing_review.rating == value %}selected{% endif %}>{{ value }} / 5</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Comment</label>
+            <textarea name="comment" rows="4" class="dashboard-input" placeholder="Share what worked well or what could improve.">{{ existing_review.comment if existing_review else '' }}</textarea>
+          </div>
+          <button type="submit" class="dashboard-btn dashboard-btn-secondary">{{ 'Update review' if existing_review else 'Submit review' }}</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="space-y-6">
+      <div class="dashboard-card p-5">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display font-600 text-lg text-brand-900">Lender snapshot</h2>
+          <span class="dashboard-pill">{{ "%.1f"|format(item.lender_average_rating) }} avg</span>
+        </div>
+        <div class="mt-4 flex items-start gap-4">
+          <div class="profile-avatar">{{ item.lender.name[:1]|upper }}</div>
+          <div class="space-y-1">
+            <p class="font-medium text-brand-900">{{ item.lender.name }}</p>
+            <p class="text-sm text-brand-900/60">{{ item.lender_review_count }} reviews from renters</p>
+            <p class="text-sm text-brand-900/60">{{ item.lender.phone }}</p>
+          </div>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <a href="{{ url_for('renter.lender_profile_public', lender_id=item.lender.id) }}" class="dashboard-btn dashboard-btn-primary">Open profile</a>
+          <a href="{{ url_for('renter.renter_dashboard') }}" class="dashboard-btn dashboard-btn-secondary">Continue browsing</a>
+        </div>
+      </div>
+
+      <div class="dashboard-card p-5">
+        <h2 class="font-display font-600 text-lg text-brand-900">More from this lender</h2>
+        {% if not related_items %}
+          <p class="mt-3 text-sm text-brand-900/50">No other items are published by this lender.</p>
+        {% else %}
+          <div class="mt-4 space-y-3">
+            {% for related_item in related_items %}
+              <a href="{{ url_for('renter.item_detail', item_id=related_item.id) }}" class="block rounded-xl border border-brand-100 bg-brand-50 p-3 hover:bg-white">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <p class="text-sm font-medium text-brand-900">{{ related_item.name }}</p>
+                    <p class="text-xs text-brand-900/50">৳{{ "%.2f"|format(related_item.rental_fee) }} / day</p>
+                  </div>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ related_item.condition }}</span>
+                </div>
+              </a>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+<!--#23101007-->

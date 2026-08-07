@@ -69,7 +69,7 @@
               <p class="text-sm font-medium text-brand-900">{{ entry.item.name }}</p>
               <p class="text-xs text-brand-900/50">৳{{ "%.2f"|format(entry.item.rental_fee) }} / day</p>
             </div>
-            <a href="{{ url_for('renter.renter_dashboard') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900">View</a>
+            <a href="{{ url_for('renter.item_detail', item_id=entry.item.id) }}" class="text-sm font-medium text-brand-700 hover:text-brand-900">View</a>
           </div>
         {% endfor %}
       </div>
