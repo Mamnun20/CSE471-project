@@ -119,3 +119,30 @@ class AvailabilitySlot(Document):
         "indexes": ["item", "lender", "starts_at", "ends_at"],
     }
 #23101007
+
+
+class ItemBooking(Document):
+    """A renter booking request/confirmation for an item's rental period."""
+
+    renter = ReferenceField(User, required=True, reverse_delete_rule=CASCADE)
+    lender = ReferenceField(User, required=True, reverse_delete_rule=CASCADE)
+    item = ReferenceField(Item, required=True, reverse_delete_rule=CASCADE)
+    starts_at = DateTimeField(required=True)
+    ends_at = DateTimeField(required=True)
+    status = StringField(required=True, choices=("Pending", "Confirmed", "Cancelled"), default="Confirmed")
+    note = StringField(max_length=300, default="")
+    total_price = FloatField(min_value=0, default=0)
+    created_at = DateTimeField(default=datetime.datetime.utcnow)
+    updated_at = DateTimeField(default=datetime.datetime.utcnow)
+
+    meta = {
+        "collection": "item_bookings",
+        "indexes": [
+            "item",
+            "renter",
+            "lender",
+            "status",
+            "starts_at",
+            "ends_at",
+        ],
+    }

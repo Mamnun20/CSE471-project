@@ -2,6 +2,43 @@
 {% extends "base.html" %}
 {% block title %}{{ item.name }} &middot; BharaKorbo{% endblock %}
 
+{% block extra_head %}
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/main.min.css" rel="stylesheet" />
+<style>
+  .booking-calendar {
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    padding: 10px;
+  }
+
+  .booking-status {
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 0.9rem;
+    border: 1px solid transparent;
+  }
+
+  .booking-status.info {
+    background: #e8f3f1;
+    color: #0f5c56;
+    border-color: #b9dcd7;
+  }
+
+  .booking-status.success {
+    background: #ebf8ef;
+    color: #1f7a42;
+    border-color: #b8e3c6;
+  }
+
+  .booking-status.error {
+    background: #fdecec;
+    color: #a02323;
+    border-color: #f0b9b9;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="dashboard-shell space-y-6">
   <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -85,6 +122,34 @@
             {% endfor %}
           </div>
         {% endif %}
+      </div>
+
+      <div class="dashboard-card p-5 space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display font-600 text-lg text-brand-900">Interactive booking calendar</h2>
+          <span class="dashboard-pill">Click and drag to pick period</span>
+        </div>
+        <p class="text-sm text-brand-900/60">Green events are lender availability. Red events are already booked periods.</p>
+        <div id="booking-calendar" class="booking-calendar"></div>
+
+        <form id="booking-form" class="grid gap-3 md:grid-cols-2">
+          <div>
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Booking starts at</label>
+            <input id="booking-start" type="datetime-local" required class="dashboard-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Booking ends at</label>
+            <input id="booking-end" type="datetime-local" required class="dashboard-input" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Note</label>
+            <input id="booking-note" type="text" maxlength="300" placeholder="Any special pickup note" class="dashboard-input" />
+          </div>
+          <div class="md:col-span-2 flex items-center gap-3">
+            <button type="submit" class="dashboard-btn dashboard-btn-secondary">Book selected period</button>
+            <span id="booking-status" class="booking-status info">Select a date range in the calendar or use the fields.</span>
+          </div>
+        </form>
       </div>
 
       <div class="dashboard-card p-5">
@@ -173,5 +238,137 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+<script>
+  (() => {
+    const calendarEl = document.getElementById("booking-calendar");
+    const formEl = document.getElementById("booking-form");
+    const startEl = document.getElementById("booking-start");
+    const endEl = document.getElementById("booking-end");
+    const noteEl = document.getElementById("booking-note");
+    const statusEl = document.getElementById("booking-status");
+    const itemId = "{{ item.id }}";
+
+    if (!calendarEl || !formEl) {
+      return;
+    }
+
+    const toDateTimeLocal = (isoValue) => {
+      if (!isoValue) {
+        return "";
+      }
+      const date = new Date(isoValue);
+      const pad = (value) => String(value).padStart(2, "0");
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    };
+
+    const toUtcIso = (localValue) => {
+      if (!localValue) {
+        return null;
+      }
+      return new Date(localValue).toISOString();
+    };
+
+    const setStatus = (message, type) => {
+      statusEl.textContent = message;
+      statusEl.className = `booking-status ${type}`;
+    };
+
+    const calendar = new FullCalendar.Calendar(calendarEl, {
+      initialView: "timeGridWeek",
+      selectable: true,
+      selectMirror: true,
+      nowIndicator: true,
+      height: 520,
+      headerToolbar: {
+        left: "prev,next today",
+        center: "title",
+        right: "dayGridMonth,timeGridWeek,timeGridDay",
+      },
+      select(info) {
+        startEl.value = toDateTimeLocal(info.startStr);
+        endEl.value = toDateTimeLocal(info.endStr);
+        setStatus("Range selected. Submit to create booking.", "info");
+      },
+      eventClick(info) {
+        const eventType = info.event.extendedProps.event_type;
+        if (eventType === "booking") {
+          setStatus("This time is already booked. Pick a green availability window.", "error");
+        } else {
+          startEl.value = toDateTimeLocal(info.event.start);
+          endEl.value = toDateTimeLocal(info.event.end);
+          setStatus("Availability selected. You can now confirm booking.", "info");
+        }
+      },
+    });
+
+    const loadCalendarEvents = async () => {
+      try {
+        const response = await fetch(`/api/items/${itemId}/bookings/calendar`, {
+          headers: { "Accept": "application/json" },
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to load calendar events.");
+        }
+
+        calendar.removeAllEvents();
+        data.events.forEach((eventData) => {
+          const isAvailability = eventData.event_type === "availability";
+          calendar.addEvent({
+            id: eventData.id,
+            title: eventData.title,
+            start: eventData.start,
+            end: eventData.end,
+            event_type: eventData.event_type,
+            backgroundColor: isAvailability ? "#1c8c57" : "#c44536",
+            borderColor: isAvailability ? "#166d43" : "#a6352a",
+            textColor: "#ffffff",
+          });
+        });
+      } catch (error) {
+        setStatus(error.message, "error");
+      }
+    };
+
+    formEl.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = {
+        starts_at: toUtcIso(startEl.value),
+        ends_at: toUtcIso(endEl.value),
+        note: noteEl.value.trim(),
+      };
+
+      setStatus("Submitting booking request...", "info");
+
+      try {
+        const response = await fetch(`/api/items/${itemId}/bookings`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Booking failed.");
+        }
+
+        setStatus("Booking confirmed. Calendar refreshed.", "success");
+        noteEl.value = "";
+        await loadCalendarEvents();
+      } catch (error) {
+        setStatus(error.message, "error");
+      }
+    });
+
+    calendar.render();
+    loadCalendarEvents();
+  })();
+</script>
 {% endblock %}
 <!--#23101007-->
