@@ -254,11 +254,28 @@
         statusEl.style.color = isError ? "#a02323" : "#0f5c56";
       };
 
+      const normalizeTimeSelection = (isoValue) => {
+        if (!isoValue) {
+          return "";
+        }
+        const date = new Date(isoValue);
+        if (Number.isNaN(date.getTime())) {
+          return "";
+        }
+
+        const pad = (value) => String(value).padStart(2, "0");
+        const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+        return localDate.toISOString().slice(0, 16);
+      };
+
       const calendar = new FullCalendar.Calendar(calendarEl, {
         initialView: "timeGridWeek",
         selectable: true,
         selectMirror: true,
+        allDaySlot: false,
         nowIndicator: true,
+        slotMinTime: "00:00:00",
+        slotMaxTime: "23:00:00",
         height: 460,
         headerToolbar: {
           left: "prev,next today",
@@ -266,8 +283,10 @@
           right: "timeGridWeek,timeGridDay",
         },
         select(info) {
-          startInput.value = toDateTimeLocal(info.startStr);
-          endInput.value = toDateTimeLocal(info.endStr);
+          const normalizedStart = normalizeTimeSelection(info.start);
+          const normalizedEnd = normalizeTimeSelection(info.end);
+          startInput.value = normalizedStart;
+          endInput.value = normalizedEnd;
           setStatus("Range selected. Add slot to save availability.");
         },
       });
@@ -307,6 +326,16 @@
           note: noteInput.value.trim(),
         };
 
+        if (!payload.starts_at || !payload.ends_at) {
+          setStatus("Please select a valid date range in the calendar first.", true);
+          return;
+        }
+
+        if (new Date(payload.ends_at) <= new Date(payload.starts_at)) {
+          setStatus("End time must be after start time.", true);
+          return;
+        }
+
         setStatus("Saving slot...", false);
 
         try {
@@ -324,6 +353,9 @@
           }
 
           setStatus("Availability slot added from calendar.", false);
+          startInput.value = "";
+          endInput.value = "";
+          noteInput.value = "";
           await loadEvents();
         } catch (error) {
           setStatus(error.message, true);
