@@ -1,10 +1,11 @@
 import datetime
+import math
 from collections import defaultdict
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session, jsonify
 from mongoengine.queryset.visitor import Q
 
-from models import User, Item, WishlistItem, Review, AvailabilitySlot
+from models import User, Item, WishlistItem, Review, AvailabilitySlot, ItemBooking
 from modules.uploads import save_upload_file
 
 renter_bp = Blueprint("renter", __name__, template_folder="../templates")
@@ -38,10 +39,102 @@ def role_required(role):
     return decorator
 
 
+def api_role_required(role):
+    def decorator(view_func):
+        from functools import wraps
+
+        @wraps(view_func)
+        def wrapped(*args, **kwargs):
+            if not session.get("user_id"):
+                return jsonify({"error": "Authentication required."}), 401
+            if session.get("role") != role:
+                return jsonify({"error": "You do not have permission to access this resource."}), 403
+            return view_func(*args, **kwargs)
+
+        return wrapped
+
+    return decorator
+
+
 def _parse_float(value):
     if value in (None, ""):
         return None
     return float(value)
+
+
+def _parse_iso_datetime(value):
+    if value in (None, ""):
+        return None
+
+    normalized = value.strip().replace("Z", "+00:00")
+    parsed = datetime.datetime.fromisoformat(normalized)
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def _to_iso(dt):
+    if not dt:
+        return None
+    return dt.replace(microsecond=0).isoformat() + "Z"
+
+
+def _item_to_api_payload(item):
+    return {
+        "id": str(item.id),
+        "name": item.name,
+        "condition": item.condition,
+        "description": item.description,
+        "location": item.location,
+        "rental_fee": float(item.rental_fee),
+        "is_available": bool(item.is_available),
+        "available_from": _to_iso(item.available_from),
+        "available_to": _to_iso(item.available_to),
+        "media": item.media,
+        "created_at": _to_iso(item.created_at),
+        "lender": {
+            "id": str(item.lender.id),
+            "name": item.lender.name,
+            "phone": item.lender.phone,
+        },
+        "stats": {
+            "item_average_rating": round(getattr(item, "average_rating", 0), 2),
+            "item_review_count": int(getattr(item, "review_count", 0)),
+            "lender_average_rating": round(getattr(item, "lender_average_rating", 0), 2),
+            "lender_review_count": int(getattr(item, "lender_review_count", 0)),
+        },
+        "availability_slots": [
+            {
+                "id": str(slot.id),
+                "starts_at": _to_iso(slot.starts_at),
+                "ends_at": _to_iso(slot.ends_at),
+                "note": slot.note,
+                "is_booked": bool(slot.is_booked),
+            }
+            for slot in getattr(item, "available_slots", [])
+        ],
+    }
+
+
+def _booking_to_payload(booking):
+    duration_hours = (booking.ends_at - booking.starts_at).total_seconds() / 3600
+    billed_days = max(1, math.ceil(duration_hours / 24))
+
+    return {
+        "id": str(booking.id),
+        "item_id": str(booking.item.id),
+        "item_name": booking.item.name,
+        "renter_id": str(booking.renter.id),
+        "lender_id": str(booking.lender.id),
+        "starts_at": _to_iso(booking.starts_at),
+        "ends_at": _to_iso(booking.ends_at),
+        "status": booking.status,
+        "note": booking.note,
+        "billed_days": billed_days,
+        "total_price": float(booking.total_price or 0),
+        "created_at": _to_iso(booking.created_at),
+        "updated_at": _to_iso(booking.updated_at),
+    }
 
 
 def _add_item_stats(items):
@@ -89,6 +182,9 @@ def _filter_items_from_request():
     condition = request.args.get("condition", "").strip()
     max_price_raw = request.args.get("max_price", "").strip()
     min_rating_raw = request.args.get("min_lender_rating", "").strip()
+    available_start_raw = request.args.get("available_start", "").strip()
+    available_end_raw = request.args.get("available_end", "").strip()
+    available_week_raw = request.args.get("available_week", "").strip()
 
     query = Q(is_available=True)
 
@@ -115,6 +211,47 @@ def _filter_items_from_request():
     items = list(Item.objects(query).order_by("-created_at"))
     items, _, _, _ = _add_item_stats(items)
 
+    requested_start = None
+    requested_end = None
+
+    if available_week_raw:
+        try:
+            year_raw, week_raw = available_week_raw.split("-W")
+            week_start = datetime.datetime.fromisocalendar(int(year_raw), int(week_raw), 1)
+            requested_start = week_start
+            requested_end = week_start + datetime.timedelta(days=6, hours=23, minutes=59, seconds=59)
+        except (TypeError, ValueError):
+            flash("Please enter a valid week filter.", "error")
+            available_week_raw = ""
+
+    if available_start_raw and not requested_start:
+        try:
+            requested_start = datetime.datetime.strptime(available_start_raw, "%Y-%m-%d")
+        except ValueError:
+            flash("Please enter a valid available start date.", "error")
+            available_start_raw = ""
+
+    if available_end_raw and not requested_end:
+        try:
+            requested_end = datetime.datetime.strptime(available_end_raw, "%Y-%m-%d") + datetime.timedelta(
+                hours=23,
+                minutes=59,
+                seconds=59,
+            )
+        except ValueError:
+            flash("Please enter a valid available end date.", "error")
+            available_end_raw = ""
+
+    if requested_start and not requested_end:
+        requested_end = requested_start + datetime.timedelta(hours=23, minutes=59, seconds=59)
+    if requested_end and not requested_start:
+        requested_start = requested_end - datetime.timedelta(hours=23, minutes=59, seconds=59)
+
+    if requested_start and requested_end:
+        slot_query = Q(is_booked=False) & Q(starts_at__lte=requested_end) & Q(ends_at__gte=requested_start)
+        matching_slot_item_ids = {str(slot.item.id) for slot in AvailabilitySlot.objects(slot_query).only("item")}
+        items = [item for item in items if str(item.id) in matching_slot_item_ids]
+
     if min_rating is not None:
         items = [item for item in items if item.lender_average_rating >= min_rating]
 
@@ -124,6 +261,9 @@ def _filter_items_from_request():
         "condition": condition,
         "max_price": max_price_raw,
         "min_lender_rating": min_rating_raw,
+        "available_start": available_start_raw,
+        "available_end": available_end_raw,
+        "available_week": available_week_raw,
     }
     return items, filters
 #23101007
@@ -285,3 +425,254 @@ def remove_from_wishlist(item_id):
         entry.delete()
         flash("Removed from wishlist.", "success")
     return redirect(url_for("renter.renter_dashboard"))
+
+
+@renter_bp.route("/api/renter/wishlist", methods=["GET"])
+@api_role_required("Renter")
+def api_renter_wishlist_details():
+    user = current_user()
+    wishlist_entries = list(WishlistItem.objects(renter=user).order_by("-added_at"))
+    items = [entry.item for entry in wishlist_entries if entry.item is not None]
+    items, _, _, _ = _add_item_stats(items)
+    item_map = {str(item.id): item for item in items}
+
+    payload = []
+    for entry in wishlist_entries:
+        item = item_map.get(str(entry.item.id)) if entry.item else None
+        if not item:
+            continue
+        payload.append(
+            {
+                "wishlist_entry_id": str(entry.id),
+                "added_at": _to_iso(entry.added_at),
+                "item": _item_to_api_payload(item),
+            }
+        )
+
+    return jsonify(
+        {
+            "renter": {
+                "id": str(user.id),
+                "name": user.name,
+                "email": user.email,
+            },
+            "count": len(payload),
+            "wishlist": payload,
+        }
+    )
+
+
+@renter_bp.route("/api/items/availability", methods=["GET"])
+@api_role_required("Renter")
+def api_items_by_availability():
+    available_start_raw = request.args.get("available_start", "").strip()
+    available_end_raw = request.args.get("available_end", "").strip()
+    available_week_raw = request.args.get("available_week", "").strip()
+
+    requested_start = None
+    requested_end = None
+
+    if available_week_raw:
+        try:
+            year_raw, week_raw = available_week_raw.split("-W")
+            week_start = datetime.datetime.fromisocalendar(int(year_raw), int(week_raw), 1)
+            requested_start = week_start
+            requested_end = week_start + datetime.timedelta(days=6, hours=23, minutes=59, seconds=59)
+        except (TypeError, ValueError):
+            return jsonify({"error": "available_week must match format YYYY-Www"}), 400
+
+    if available_start_raw and not requested_start:
+        try:
+            requested_start = datetime.datetime.strptime(available_start_raw, "%Y-%m-%d")
+        except ValueError:
+            return jsonify({"error": "available_start must match format YYYY-MM-DD"}), 400
+
+    if available_end_raw and not requested_end:
+        try:
+            requested_end = datetime.datetime.strptime(available_end_raw, "%Y-%m-%d") + datetime.timedelta(
+                hours=23,
+                minutes=59,
+                seconds=59,
+            )
+        except ValueError:
+            return jsonify({"error": "available_end must match format YYYY-MM-DD"}), 400
+
+    if requested_start and not requested_end:
+        requested_end = requested_start + datetime.timedelta(hours=23, minutes=59, seconds=59)
+    if requested_end and not requested_start:
+        requested_start = requested_end - datetime.timedelta(hours=23, minutes=59, seconds=59)
+
+    items = list(Item.objects(is_available=True).order_by("-created_at"))
+    items, _, _, _ = _add_item_stats(items)
+
+    if requested_start and requested_end:
+        slot_query = Q(is_booked=False) & Q(starts_at__lte=requested_end) & Q(ends_at__gte=requested_start)
+        matching_slot_item_ids = {str(slot.item.id) for slot in AvailabilitySlot.objects(slot_query).only("item")}
+        items = [item for item in items if str(item.id) in matching_slot_item_ids]
+
+    return jsonify(
+        {
+            "filters": {
+                "available_start": available_start_raw,
+                "available_end": available_end_raw,
+                "available_week": available_week_raw,
+            },
+            "count": len(items),
+            "items": [_item_to_api_payload(item) for item in items],
+        }
+    )
+
+
+@renter_bp.route("/api/items/<item_id>/bookings/calendar", methods=["GET"])
+@api_role_required("Renter")
+def api_item_booking_calendar(item_id):
+    item = Item.objects(id=item_id).first()
+    if not item:
+        return jsonify({"error": "Item not found."}), 404
+
+    availability_slots = list(
+        AvailabilitySlot.objects(item=item).order_by("starts_at")
+    )
+    active_bookings = list(
+        ItemBooking.objects(item=item, status__in=["Pending", "Confirmed"]).order_by("starts_at")
+    )
+
+    events = []
+    for slot in availability_slots:
+        events.append(
+            {
+                "id": str(slot.id),
+                "event_type": "availability",
+                "title": f"Available: {item.name}",
+                "start": _to_iso(slot.starts_at),
+                "end": _to_iso(slot.ends_at),
+                "note": slot.note,
+                "is_booked": bool(slot.is_booked),
+            }
+        )
+
+    for booking in active_bookings:
+        events.append(
+            {
+                "id": str(booking.id),
+                "event_type": "booking",
+                "title": f"Booked ({booking.status})",
+                "start": _to_iso(booking.starts_at),
+                "end": _to_iso(booking.ends_at),
+                "status": booking.status,
+                "renter_id": str(booking.renter.id),
+            }
+        )
+
+    return jsonify(
+        {
+            "item": {
+                "id": str(item.id),
+                "name": item.name,
+                "is_available": bool(item.is_available),
+                "rental_fee": float(item.rental_fee),
+            },
+            "events": events,
+        }
+    )
+
+
+@renter_bp.route("/api/items/<item_id>/bookings", methods=["POST"])
+@api_role_required("Renter")
+def api_create_item_booking(item_id):
+    user = current_user()
+    item = Item.objects(id=item_id, is_available=True).first()
+    if not item:
+        return jsonify({"error": "Item not found or unavailable."}), 404
+
+    payload = request.get_json(silent=True) or {}
+    starts_at_raw = payload.get("starts_at")
+    ends_at_raw = payload.get("ends_at")
+    note = str(payload.get("note", "")).strip()
+
+    try:
+        starts_at = _parse_iso_datetime(starts_at_raw)
+        ends_at = _parse_iso_datetime(ends_at_raw)
+    except (TypeError, ValueError):
+        return jsonify({"error": "starts_at and ends_at must be valid ISO datetime strings."}), 400
+
+    if not starts_at or not ends_at:
+        return jsonify({"error": "starts_at and ends_at are required."}), 400
+    if ends_at <= starts_at:
+        return jsonify({"error": "ends_at must be later than starts_at."}), 400
+    if starts_at < datetime.datetime.utcnow():
+        return jsonify({"error": "Booking must start in the future."}), 400
+
+    matching_slot = AvailabilitySlot.objects(
+        item=item,
+        is_booked=False,
+        starts_at__lte=starts_at,
+        ends_at__gte=ends_at,
+    ).first()
+    if not matching_slot:
+        return jsonify({"error": "Selected period is outside available slots."}), 409
+
+    overlapping_booking = ItemBooking.objects(
+        item=item,
+        status__in=["Pending", "Confirmed"],
+        starts_at__lt=ends_at,
+        ends_at__gt=starts_at,
+    ).first()
+    if overlapping_booking:
+        return jsonify({"error": "The selected period is already booked."}), 409
+
+    duration_hours = (ends_at - starts_at).total_seconds() / 3600
+    billed_days = max(1, math.ceil(duration_hours / 24))
+    total_price = billed_days * float(item.rental_fee)
+
+    booking = ItemBooking(
+        renter=user,
+        lender=item.lender,
+        item=item,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        status="Confirmed",
+        note=note,
+        total_price=total_price,
+    )
+    booking.save()
+
+    if matching_slot.starts_at == starts_at and matching_slot.ends_at == ends_at:
+        matching_slot.is_booked = True
+        matching_slot.save()
+
+    return jsonify({"message": "Booking confirmed.", "booking": _booking_to_payload(booking)}), 201
+
+
+@renter_bp.route("/api/renter/bookings", methods=["GET"])
+@api_role_required("Renter")
+def api_renter_bookings():
+    user = current_user()
+    bookings = list(ItemBooking.objects(renter=user).order_by("-created_at"))
+    return jsonify(
+        {
+            "renter": {
+                "id": str(user.id),
+                "name": user.name,
+            },
+            "count": len(bookings),
+            "bookings": [_booking_to_payload(booking) for booking in bookings],
+        }
+    )
+
+
+@renter_bp.route("/api/renter/bookings/<booking_id>", methods=["DELETE"])
+@api_role_required("Renter")
+def api_cancel_renter_booking(booking_id):
+    user = current_user()
+    booking = ItemBooking.objects(id=booking_id, renter=user).first()
+    if not booking:
+        return jsonify({"error": "Booking not found."}), 404
+
+    if booking.status == "Cancelled":
+        return jsonify({"message": "Booking is already cancelled.", "booking": _booking_to_payload(booking)})
+
+    booking.status = "Cancelled"
+    booking.updated_at = datetime.datetime.utcnow()
+    booking.save()
+    return jsonify({"message": "Booking cancelled.", "booking": _booking_to_payload(booking)})

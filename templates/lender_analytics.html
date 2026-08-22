@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% block title %}Analytics &middot; BharaKorbo{% endblock %}
+
+{% block extra_head %}
+<style>
+  .stat-tile {
+    border: 1.5px solid var(--line);
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+    padding: 18px;
+  }
+
+  .stat-value {
+    font-family: 'Fraunces', serif;
+    font-size: 1.75rem;
+    line-height: 1.1;
+    color: var(--forest);
+    letter-spacing: -0.02em;
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+
+  .stat-note {
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    margin-top: 6px;
+  }
+
+  .meter {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+
+  .meter > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--forest), var(--forest-light));
+  }
+
+  .bar-column {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    height: 170px;
+  }
+
+  .bar-fill {
+    width: 100%;
+    max-width: 46px;
+    min-height: 4px;
+    border-radius: 10px 10px 4px 4px;
+    background: linear-gradient(180deg, var(--mustard-light), var(--mustard));
+  }
+
+  .bar-fill.is-empty {
+    background: var(--line);
+  }
+
+  .data-row {
+    display: grid;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1.5px solid var(--line);
+    background: var(--bg);
+  }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    border: 1px solid var(--line-strong);
+    background: var(--paper);
+    color: var(--ink-soft);
+  }
+
+  .tag-good { background: #e8f3f1; border-color: #b9dcd7; color: #0f5c56; }
+  .tag-warn { background: var(--mustard-bg); border-color: #e6ce9f; color: var(--mustard); }
+  .tag-off  { background: #fbeaea; border-color: #efc9c9; color: #a13b3b; }
+
+  .trust-ring {
+    transform: rotate(-90deg);
+  }
+
+  .trust-ring circle {
+    fill: none;
+    stroke-linecap: round;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell space-y-6">
+
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <div class="dashboard-pill mb-3">Analytics</div>
+      <h1 class="dashboard-title">How your lending is going</h1>
+      <p class="dashboard-sub mt-2">Earnings, lending volume, and the trust score renters see, all from your confirmed bookings.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <span class="dashboard-chip active">{{ a.volume.times_lent }} rentals</span>
+      <span class="dashboard-chip">{{ a.volume.listings }} listings</span>
+      <a href="{{ url_for('lender.lender_dashboard') }}" class="dashboard-btn dashboard-btn-secondary">Back to dashboard</a>
+    </div>
+  </div>
+
+  <!-- Headline numbers -->
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="stat-tile">
+      <p class="stat-label">Total earned</p>
+      <p class="stat-value mt-2">৳{{ "%.2f"|format(a.totals.earned) }}</p>
+      <p class="stat-note">From {{ a.volume.completed }} finished rental{{ '' if a.volume.completed == 1 else 's' }}, averaging ৳{{ "%.2f"|format(a.totals.average_per_rental) }} each.</p>
+    </div>
+    <div class="stat-tile">
+      <p class="stat-label">Items lent out</p>
+      <p class="stat-value mt-2">{{ a.volume.items_lent }}<span class="text-base text-brand-900/40"> / {{ a.volume.listings }}</span></p>
+      <p class="stat-note">{{ a.volume.idle_items }} listing{{ '' if a.volume.idle_items == 1 else 's' }} never booked yet.</p>
+    </div>
+    <div class="stat-tile">
+      <p class="stat-label">Times lent</p>
+      <p class="stat-value mt-2">{{ a.volume.times_lent }}</p>
+      <p class="stat-note">{{ a.volume.ongoing }} ongoing, {{ a.volume.upcoming }} upcoming, {{ a.volume.cancelled }} cancelled.</p>
+    </div>
+    <div class="stat-tile">
+      <p class="stat-label">Booked but not yet paid out</p>
+      <p class="stat-value mt-2">৳{{ "%.2f"|format(a.totals.scheduled) }}</p>
+      <p class="stat-note">Lifetime value of ৳{{ "%.2f"|format(a.totals.lifetime) }} including current bookings.</p>
+    </div>
+  </div>
+
+  <div class="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
+
+    <!-- Trust score -->
+    <div class="dashboard-card p-6 space-y-5">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="font-display font-600 text-lg text-brand-900">Trust score</h2>
+          <p class="text-xs text-brand-900/50 mt-1">Shown to renters browsing your profile.</p>
+        </div>
+        <span class="tag {{ 'tag-good' if a.trust.score >= 70 else 'tag-warn' }}">{{ a.trust.grade }}</span>
+      </div>
+
+      <div class="flex items-center gap-5">
+        {% set dash = 3.14159 * 2 * 52 %}
+        <svg width="132" height="132" viewBox="0 0 132 132" class="trust-ring shrink-0" role="img" aria-label="Trust score {{ a.trust.score }} out of 100">
+          <circle cx="66" cy="66" r="52" stroke="var(--line)" stroke-width="12" />
+          <circle cx="66" cy="66" r="52" stroke="var(--forest)" stroke-width="12"
+                  stroke-dasharray="{{ "%.1f"|format(dash) }}"
+                  stroke-dashoffset="{{ "%.1f"|format(dash * (100 - a.trust.score) / 100) }}" />
+        </svg>
+        <div>
+          <p class="font-serif-display text-4xl text-brand-700 leading-none">{{ a.trust.score }}<span class="text-xl text-brand-900/40">/100</span></p>
+          <p class="text-sm text-brand-900/60 mt-2">{{ a.trust.hint }}</p>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        {% for part in a.trust.breakdown %}
+          <div>
+            <div class="flex items-baseline justify-between gap-3">
+              <p class="text-sm font-medium text-brand-900">{{ part.label }}</p>
+              <p class="text-xs font-semibold text-brand-700">{{ "%.1f"|format(part.points) }} / {{ part.max }}</p>
+            </div>
+            <div class="meter mt-2">
+              <span style="width: {{ (part.points / part.max * 100)|round(1) }}%"></span>
+            </div>
+            <p class="text-xs text-brand-900/50 mt-1.5">{{ part.detail }}</p>
+          </div>
+        {% endfor %}
+      </div>
+
+      <div class="rounded-xl border border-brand-100 bg-brand-50 p-3 text-xs text-brand-900/60">
+        Ratings count for {{ a.ratings.count }} review{{ '' if a.ratings.count == 1 else 's' }}
+        {% if a.ratings.count %}(average {{ "%.1f"|format(a.ratings.average) }}/5){% endif %}.
+        New lenders start from a neutral baseline so a single review cannot swing the score.
+      </div>
+    </div>
+
+    <!-- Earnings by month + renters -->
+    <div class="space-y-6">
+      <div class="dashboard-card p-6">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display font-600 text-lg text-brand-900">Earnings, last 6 months</h2>
+          <span class="dashboard-pill">{{ a.totals.rental_days }} rental days</span>
+        </div>
+
+        {% if a.peak_month_earning == 0 %}
+          <p class="mt-4 text-sm text-brand-900/50">No completed rentals yet. Once a booking finishes, its value appears here.</p>
+        {% endif %}
+
+        <div class="mt-5 grid grid-cols-6 gap-3">
+          {% for month in a.monthly %}
+            <div class="bar-column" title="{{ month.label }}: ৳{{ "%.2f"|format(month.earned) }} from {{ month.rentals }} rentals">
+              <span class="text-[11px] font-semibold text-brand-700">{{ "%.0f"|format(month.earned) }}</span>
+              <div class="bar-fill {{ 'is-empty' if month.earned == 0 else '' }}"
+                   style="height: {{ (month.earned / a.peak_month_earning * 120)|round(1) if a.peak_month_earning else 4 }}px"></div>
+              <span class="text-[11px] text-brand-900/50">{{ month.short_label }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="dashboard-card p-6">
+        <h2 class="font-display font-600 text-lg text-brand-900">Who is renting from you</h2>
+        <div class="mt-4 grid gap-3 sm:grid-cols-3">
+          <div class="rounded-xl border border-brand-100 bg-brand-50 p-3">
+            <p class="stat-label">Renters served</p>
+            <p class="font-display font-600 text-xl text-brand-900 mt-1">{{ a.volume.unique_renters }}</p>
+          </div>
+          <div class="rounded-xl border border-brand-100 bg-brand-50 p-3">
+            <p class="stat-label">Came back again</p>
+            <p class="font-display font-600 text-xl text-brand-900 mt-1">{{ a.volume.repeat_renters }}</p>
+          </div>
+          <div class="rounded-xl border border-brand-100 bg-brand-50 p-3">
+            <p class="stat-label">Value lost to cancellations</p>
+            <p class="font-display font-600 text-xl text-brand-900 mt-1">৳{{ "%.0f"|format(a.totals.lost_to_cancellations) }}</p>
+          </div>
+        </div>
+
+        <div class="mt-5">
+          <p class="stat-label mb-2">Rating spread</p>
+          {% for star in [5, 4, 3, 2, 1] %}
+            <div class="flex items-center gap-3 mb-1.5">
+              <span class="text-xs text-brand-900/60 w-8">{{ star }}★</span>
+              <div class="meter flex-1">
+                <span style="width: {{ (a.ratings.spread[star] / a.ratings.count * 100)|round(1) if a.ratings.count else 0 }}%"></span>
+              </div>
+              <span class="text-xs text-brand-900/50 w-6 text-right">{{ a.ratings.spread[star] }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-item performance -->
+  <div class="dashboard-card p-6">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="font-display font-600 text-lg text-brand-900">Performance by item</h2>
+      <span class="dashboard-pill">Best earners first</span>
+    </div>
+
+    {% if not a["items"] %}
+      <p class="mt-4 text-sm text-brand-900/50">You have no listings yet. <a href="{{ url_for('lender.new_listing') }}" class="text-brand-700 hover:text-brand-900 font-medium">List your first item</a> to start collecting data.</p>
+    {% else %}
+      <div class="mt-4 space-y-2">
+        <div class="hidden sm:grid data-row border-transparent bg-transparent" style="grid-template-columns: 2fr 1fr 1fr 1fr 1fr;">
+          <span class="stat-label">Item</span>
+          <span class="stat-label">Times lent</span>
+          <span class="stat-label">Earned</span>
+          <span class="stat-label">Upcoming</span>
+          <span class="stat-label">Rating</span>
+        </div>
+        {% for row in a["items"] %}
+          <div class="data-row sm:!grid" style="grid-template-columns: 2fr 1fr 1fr 1fr 1fr;">
+            <div>
+              <p class="text-sm font-medium text-brand-900">{{ row.name }}</p>
+              <p class="text-xs text-brand-900/50 mt-0.5">
+                ৳{{ "%.2f"|format(row.rental_fee) }} / day
+                {% if row.last_lent_at %}&middot; last returned {{ row.last_lent_at.strftime('%d %b %Y') }}{% endif %}
+              </p>
+            </div>
+            <div><span class="tag {{ 'tag-good' if row.times_lent else 'tag-off' }}">{{ row.times_lent }}×</span></div>
+            <div class="text-sm text-brand-900/80">৳{{ "%.2f"|format(row.earned) }}</div>
+            <div class="text-sm text-brand-900/60">৳{{ "%.2f"|format(row.scheduled) }}</div>
+            <div class="text-sm text-brand-900/60">
+              {% if row.review_count %}{{ "%.1f"|format(row.average_rating) }} ({{ row.review_count }}){% else %}—{% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Recent bookings -->
+  <div class="dashboard-card p-6">
+    <h2 class="font-display font-600 text-lg text-brand-900">Recent bookings</h2>
+    {% if not a.recent %}
+      <p class="mt-4 text-sm text-brand-900/50">Nothing booked yet. Open a few availability slots so renters can pick a window.</p>
+    {% else %}
+      <div class="mt-4 space-y-2">
+        {% for row in a.recent %}
+          <div class="data-row" style="grid-template-columns: minmax(0,1fr) auto;">
+            <div>
+              <p class="text-sm font-medium text-brand-900">{{ row.item_name }}</p>
+              <p class="text-xs text-brand-900/50 mt-0.5">
+                {{ row.renter_name }} &middot;
+                {{ row.starts_at.strftime('%d %b %Y %I:%M %p') }} – {{ row.ends_at.strftime('%d %b %Y %I:%M %p') }}
+              </p>
+            </div>
+            <div class="text-right">
+              <p class="text-sm font-semibold text-brand-700">৳{{ "%.2f"|format(row.total_price) }}</p>
+              <span class="tag mt-1
+                {% if row.state == 'Completed' %}tag-good
+                {% elif row.state == 'Cancelled' %}tag-off
+                {% else %}tag-warn{% endif %}">{{ row.state }}</span>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  <p class="text-xs text-brand-900/40">Figures update from your bookings each time you open this page.</p>
+</div>
+{% endblock %}

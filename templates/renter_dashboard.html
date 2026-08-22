@@ -17,7 +17,7 @@
   </div>
 
   <div class="dashboard-card p-4 sm:p-5">
-    <form method="GET" action="{{ url_for('renter.renter_dashboard') }}" class="grid gap-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1fr_auto]">
+    <form method="GET" action="{{ url_for('renter.renter_dashboard') }}" class="grid gap-3 lg:grid-cols-[1.2fr_1fr_1fr_1fr_1fr_1fr_1fr_auto]">
       <div>
         <label class="block text-xs font-medium text-brand-900/60 mb-1">Search</label>
         <input type="text" name="q" value="{{ filters.q }}" placeholder="Camera, ladder, projector..." class="dashboard-input" />
@@ -42,6 +42,18 @@
       <div>
         <label class="block text-xs font-medium text-brand-900/60 mb-1">Min lender rating</label>
         <input type="number" name="min_lender_rating" value="{{ filters.min_lender_rating }}" min="0" max="5" step="0.1" placeholder="4.0" class="dashboard-input" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Available start</label>
+        <input type="date" name="available_start" value="{{ filters.available_start }}" class="dashboard-input" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Available end</label>
+        <input type="date" name="available_end" value="{{ filters.available_end }}" class="dashboard-input" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Or week</label>
+        <input type="week" name="available_week" value="{{ filters.available_week }}" class="dashboard-input" />
       </div>
       <div class="flex items-end gap-2">
         <button type="submit" class="dashboard-btn dashboard-btn-secondary w-full">Filter</button>
