@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ ticket.subject }} &middot; Support{% endblock %}
+
+{% block extra_head %}
+<style>
+  .msg { border-radius: 14px; padding: 12px 14px; border: 1.5px solid var(--line); }
+  .msg.admin { background: #e8f3f1; border-color: #b9dcd7; }
+  .msg.mine { background: var(--bg); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell max-w-4xl mx-auto space-y-6">
+
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <div class="dashboard-pill mb-2">{{ ticket.category }}</div>
+      <h1 class="dashboard-title">{{ ticket.subject }}</h1>
+      <p class="dashboard-sub mt-2">Opened {{ ticket.created_at.strftime('%d %b %Y, %I:%M %p') }}</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <span class="dashboard-chip active">{{ ticket.status }}</span>
+      <a href="{{ url_for('support.my_tickets') }}" class="dashboard-btn dashboard-btn-secondary">All tickets</a>
+    </div>
+  </div>
+
+  {% if ticket.action_taken %}
+    <div class="dashboard-card p-4" style="background:var(--mustard-bg);border-color:#e6ce9f;">
+      <p class="text-sm font-medium text-brand-900">Action taken by the admin team</p>
+      <p class="text-sm text-brand-900/70 mt-1">{{ ticket.action_taken }}</p>
+    </div>
+  {% endif %}
+
+  <div class="dashboard-card p-6 space-y-4">
+    <div class="space-y-3">
+      {% for message in ticket.messages %}
+        <div class="msg {{ 'admin' if message.author_role == 'Admin' else 'mine' }}">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-sm font-medium text-brand-900">
+              {% if message.author_role == 'Admin' %}BharaKorbo Support{% else %}{{ message.author.name if message.author else 'You' }}{% endif %}
+            </p>
+            <span class="text-xs text-brand-900/50">{{ message.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+          </div>
+          <p class="mt-2 text-sm text-brand-900/80 whitespace-pre-line">{{ message.body }}</p>
+        </div>
+      {% endfor %}
+    </div>
+
+    <form method="POST" class="space-y-3 pt-2 border-t border-brand-100">
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Add a message</label>
+        <textarea name="body" rows="4" required class="dashboard-input" placeholder="Reply to the admin team"></textarea>
+      </div>
+      <button type="submit" class="dashboard-btn dashboard-btn-primary">Send message</button>
+      {% if ticket.status in ['Resolved', 'Dismissed'] %}
+        <p class="text-xs text-brand-900/50">Replying will reopen this ticket.</p>
+      {% endif %}
+    </form>
+  </div>
+</div>
+{% endblock %}

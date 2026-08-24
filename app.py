@@ -18,12 +18,16 @@ from flask import (
 )
 from mongoengine import connect, ValidationError, NotUniqueError
 
-from models import User
-from modules import lender_bp, renter_bp
+from models import User, Notification
+from modules import lender_bp, renter_bp, admin_bp, support_bp, notifications_bp
+from modules.realtime import init_realtime
 
 app = Flask(__name__, template_folder="templates")
 app.register_blueprint(lender_bp)
 app.register_blueprint(renter_bp)
+app.register_blueprint(admin_bp)
+app.register_blueprint(support_bp)
+app.register_blueprint(notifications_bp)
 app.config["UPLOAD_FOLDER"] = os.path.join(os.path.dirname(__file__), "static", "uploads")
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
@@ -39,6 +43,11 @@ MONGODB_URI = os.environ.get(
 )
 
 connect(host=MONGODB_URI, serverSelectionTimeoutMS=5000)
+
+# --- Live notifications ---------------------------------------------------
+# Returns None if flask-socketio is not installed; the app still runs and the
+# browser falls back to polling /api/notifications.
+socketio = init_realtime(app)
 
 
 # --- Auth helpers --------------------------------------------------------
@@ -67,11 +76,27 @@ def inject_current_user():
 #23101007
 
 
+@app.context_processor
+def inject_notification_state():
+    """Unread badge count for the bell in base.html, on every page."""
+    user_id = session.get("user_id")
+    if not user_id:
+        return {"unread_notifications": 0, "realtime_enabled": False}
+    return {
+        "unread_notifications": Notification.objects(
+            user=user_id, is_read=False
+        ).count(),
+        "realtime_enabled": socketio is not None,
+    }
+
+
 # --- Root / role-based redirect ------------------------------------------
 @app.route("/")
 def dashboard_redirect():
     if not session.get("user_id"):
         return render_template("base.html", landing=True)
+    if session.get("role") == "Admin":
+        return redirect(url_for("admin.dashboard"))
     if session.get("role") == "Lender":
         return redirect(url_for("lender.lender_dashboard"))
     return redirect(url_for("renter.renter_dashboard"))
@@ -142,6 +167,8 @@ def login():
         session["name"] = user.name
 
         flash(f"Welcome back, {user.name}!", "success")
+        if user.role == "Admin":
+            return redirect(url_for("admin.dashboard"))
         if user.role == "Lender":
             return redirect(url_for("lender.lender_dashboard"))
         return redirect(url_for("renter.renter_dashboard"))
@@ -159,4 +186,9 @@ def logout():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=int(os.environ.get("PORT", "1007")))
+    port = int(os.environ.get("PORT", "1007"))
+    if socketio is not None:
+        # socketio.run wraps app.run and adds the WebSocket handshake route.
+        socketio.run(app, debug=True, port=port, allow_unsafe_werkzeug=True)
+    else:
+        app.run(debug=True, port=port)

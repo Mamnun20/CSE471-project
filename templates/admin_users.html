@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}User management &middot; BharaKorbo{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell space-y-6">
+
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <div class="dashboard-pill mb-3">Access management</div>
+      <h1 class="dashboard-title">Accounts &amp; standing</h1>
+      <p class="dashboard-sub mt-2">Suspended lenders vanish from renter search. Warned and suspended renters cannot make new bookings.</p>
+    </div>
+    <a href="{{ url_for('admin.dashboard') }}" class="dashboard-btn dashboard-btn-secondary">Back to panel</a>
+  </div>
+
+  <div class="dashboard-card p-4 sm:p-5">
+    <form method="GET" action="{{ url_for('admin.users') }}" class="grid gap-3 sm:grid-cols-[1fr_180px_180px_auto]">
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Search by name</label>
+        <input type="text" name="q" value="{{ search }}" placeholder="Name" class="dashboard-input" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Role</label>
+        <select name="role" class="dashboard-input">
+          <option value="All" {% if role == 'All' %}selected{% endif %}>All roles</option>
+          <option value="Renter" {% if role == 'Renter' %}selected{% endif %}>Renter</option>
+          <option value="Lender" {% if role == 'Lender' %}selected{% endif %}>Lender</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-brand-900/60 mb-1">Standing</label>
+        <select name="standing" class="dashboard-input">
+          <option value="All" {% if standing == 'All' %}selected{% endif %}>Any standing</option>
+          {% for state in standings %}
+            <option value="{{ state }}" {% if standing == state %}selected{% endif %}>{{ state }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="flex items-end">
+        <button type="submit" class="dashboard-btn dashboard-btn-secondary w-full">Filter</button>
+      </div>
+    </form>
+    <div class="mt-3 flex flex-wrap gap-2 text-xs">
+      <span class="dashboard-chip">{{ counts['All'] }} total</span>
+      <span class="dashboard-chip">{{ counts['Good'] }} good standing</span>
+      <span class="dashboard-chip">{{ counts['Warned'] }} warned</span>
+      <span class="dashboard-chip">{{ counts['Suspended'] }} suspended</span>
+    </div>
+  </div>
+
+  {% if not users %}
+    <div class="dashboard-card p-10 text-center text-sm text-brand-900/50">No accounts match those filters.</div>
+  {% else %}
+    <div class="space-y-2">
+      {% for u in users %}
+        <div class="dashboard-card p-4">
+          <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-center">
+            <div class="flex items-center gap-3 min-w-0">
+              {% if u.profile_picture %}
+                <img src="{{ u.profile_picture }}" alt="{{ u.name }}" class="h-11 w-11 rounded-full object-cover border border-brand-100" />
+              {% else %}
+                <span class="profile-avatar">{{ u.name[:1]|upper }}</span>
+              {% endif %}
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-brand-900 truncate">
+                  {{ u.name }}
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100">{{ u.role }}</span>
+                  <span class="text-xs px-2 py-0.5 rounded-full border
+                    {% if u.standing == 'Good' %}bg-green-50 text-green-700 border-green-200
+                    {% elif u.standing == 'Warned' %}bg-yellow-50 text-yellow-700 border-yellow-200
+                    {% else %}bg-red-50 text-red-700 border-red-200{% endif %}">{{ u.standing }}</span>
+                </p>
+                <p class="text-xs text-brand-900/50 truncate">
+                  {{ u.email }} &middot; {{ u.phone }}
+                  {% if u.role == 'Lender' %}&middot; {{ u.listing_count }} listing{{ '' if u.listing_count == 1 else 's' }}{% endif %}
+                  &middot; joined {{ u.created_at.strftime('%d %b %Y') }}
+                </p>
+                {% if u.standing_note %}
+                  <p class="text-xs text-brand-900/60 mt-1">Note: {{ u.standing_note }}</p>
+                {% endif %}
+              </div>
+            </div>
+
+            <form method="POST" action="{{ url_for('admin.set_standing', user_id=u.id) }}" class="flex flex-wrap gap-2 items-center justify-end">
+              <input type="text" name="note" placeholder="Reason (optional)" class="dashboard-input" style="flex:1 1 140px;min-width:120px;" />
+              <select name="standing" class="dashboard-input" style="width:120px;">
+                {% for state in standings %}
+                  <option value="{{ state }}" {% if u.standing == state %}selected{% endif %}>{{ state }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="dashboard-btn dashboard-btn-primary text-xs">Apply</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

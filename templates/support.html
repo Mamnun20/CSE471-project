@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Support &middot; BharaKorbo{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell space-y-6">
+
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <div class="dashboard-pill mb-3">Help centre</div>
+      <h1 class="dashboard-title">Queries &amp; complaints</h1>
+      <p class="dashboard-sub mt-2">Raise an issue with the BharaKorbo admin team. You get a live alert the moment someone replies.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <span class="dashboard-chip active">{{ tickets|length }} ticket{{ '' if tickets|length == 1 else 's' }}</span>
+      {% if user.standing != 'Good' %}
+        <span class="dashboard-chip" style="background:#fbeaea;border-color:#efc9c9;color:#a13b3b;">Account: {{ user.standing }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if user.standing != 'Good' %}
+    <div class="dashboard-card p-4" style="background:var(--mustard-bg);border-color:#e6ce9f;">
+      <p class="text-sm font-medium text-brand-900">Your account is currently marked "{{ user.standing }}".</p>
+      {% if user.standing_note %}
+        <p class="text-sm text-brand-900/70 mt-1">Reason given: {{ user.standing_note }}</p>
+      {% endif %}
+      <p class="text-sm text-brand-900/70 mt-1">
+        {% if user.role == 'Renter' %}
+          You cannot make new bookings until this is lifted. Open a ticket below to appeal.
+        {% else %}
+          {% if user.standing == 'Suspended' %}Your listings are hidden from search and you cannot publish new ones.{% else %}Keep an eye on this - repeated issues can lead to suspension.{% endif %}
+        {% endif %}
+      </p>
+    </div>
+  {% endif %}
+
+  <div class="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+
+    <!-- New ticket -->
+    <div class="dashboard-card p-6">
+      <h2 class="font-display font-600 text-lg text-brand-900">Raise a new ticket</h2>
+      <form method="POST" class="mt-4 space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Subject</label>
+          <input type="text" name="subject" required maxlength="150" placeholder="Short summary of the issue" class="dashboard-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Category</label>
+          <select name="category" class="dashboard-input">
+            {% for category in categories %}
+              <option value="{{ category }}">{{ category }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if attachable %}
+          <div>
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Related listing (optional)</label>
+            <select name="about_item_id" class="dashboard-input">
+              <option value="">Not about a specific item</option>
+              {% for item in attachable %}
+                <option value="{{ item.id }}">{{ item.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% endif %}
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">What happened?</label>
+          <textarea name="body" rows="6" required maxlength="2000" placeholder="Give the admin team enough detail to act on it." class="dashboard-input"></textarea>
+        </div>
+        <button type="submit" class="dashboard-btn dashboard-btn-primary w-full">Submit ticket</button>
+      </form>
+    </div>
+
+    <!-- Existing tickets -->
+    <div class="dashboard-card p-6">
+      <h2 class="font-display font-600 text-lg text-brand-900">Your tickets</h2>
+      {% if not tickets %}
+        <p class="mt-4 text-sm text-brand-900/50">You have not raised any tickets yet.</p>
+      {% else %}
+        <div class="mt-4 space-y-2">
+          {% for ticket in tickets %}
+            <a href="{{ url_for('support.ticket_detail', ticket_id=ticket.id) }}"
+               class="block rounded-xl border border-brand-100 bg-brand-50 p-3 hover:bg-white">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-brand-900 truncate">{{ ticket.subject }}</p>
+                  <p class="text-xs text-brand-900/50 mt-1">
+                    {{ ticket.category }} &middot; {{ ticket.created_at.strftime('%d %b %Y') }}
+                    &middot; {{ ticket.messages|length }} message{{ '' if ticket.messages|length == 1 else 's' }}
+                  </p>
+                </div>
+                <span class="text-xs px-2 py-0.5 rounded-full border shrink-0
+                  {% if ticket.status == 'Open' %}bg-yellow-50 text-yellow-700 border-yellow-200
+                  {% elif ticket.status == 'In Progress' %}bg-brand-50 text-brand-700 border-brand-100
+                  {% else %}bg-green-50 text-green-700 border-green-200{% endif %}">{{ ticket.status }}</span>
+              </div>
+            </a>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

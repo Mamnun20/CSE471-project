@@ -34,6 +34,8 @@
       <span class="dashboard-chip active">{{ items|length }} listings</span>
       <span class="dashboard-chip">Pickup-ready</span>
       <span class="dashboard-chip">Google Maps ready</span>
+      <a href="{{ url_for('lender.analytics') }}" class="dashboard-btn dashboard-btn-primary">Analytics</a>
+      <a href="{{ url_for('support.my_tickets') }}" class="dashboard-btn dashboard-btn-secondary">Support</a>
       <a href="{{ url_for('lender.new_listing') }}" class="dashboard-btn dashboard-btn-secondary">Make a listing</a>
     </div>
   </div>
@@ -64,7 +66,25 @@
                 {% else %}
                   <span class="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">Unavailable</span>
                 {% endif %}
+                {# Admin moderation state - a listing is only searchable once approved #}
+                {% if item.moderation_status == 'Approved' %}
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200">Approved</span>
+                {% elif item.moderation_status == 'Rejected' %}
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">Rejected by admin</span>
+                {% else %}
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-yellow-50 text-yellow-700 border border-yellow-200">Awaiting review</span>
+                {% endif %}
               </div>
+              {% if item.moderation_status != 'Approved' %}
+                <div class="mb-2 rounded-xl border border-brand-100 bg-brand-50 p-2 text-xs text-brand-900/70">
+                  {% if item.moderation_status == 'Rejected' %}
+                    An admin rejected this listing{% if item.moderation_note %}: {{ item.moderation_note }}{% endif %}.
+                    Edit it below to send it back for review.
+                  {% else %}
+                    Waiting for an admin to approve it. It stays out of renter search until then.
+                  {% endif %}
+                </div>
+              {% endif %}
               <p class="text-sm text-brand-900/70">৳{{ "%.2f"|format(item.rental_fee) }} / day</p>
               <p class="text-xs text-brand-900/50 mt-1">{{ item.review_count }} renter reviews, {{ item.available_slots|length }} active slots</p>
               {% if item.available_from or item.available_to %}

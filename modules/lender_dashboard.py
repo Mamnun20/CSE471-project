@@ -4,6 +4,7 @@ from collections import defaultdict
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session, jsonify
 from models import User, Item, Review, AvailabilitySlot, ItemBooking
 from modules.uploads import save_upload_file
+from modules.notifications import notify, notify_admins, notify_waitlist
 
 lender_bp = Blueprint("lender", __name__, template_folder="../templates")
 
@@ -111,6 +112,18 @@ def _add_item_stats(items):
     return items, reviews_by_item, slots_by_item
 
 
+def _blocked_for_standing(user):
+    """Suspended lenders keep read access but cannot publish anything new."""
+    if user and user.standing == "Suspended":
+        flash(
+            "Your account is suspended, so you cannot add or change listings. "
+            "Open a support ticket if you think this is a mistake.",
+            "error",
+        )
+        return True
+    return False
+
+
 @lender_bp.route("/lender/dashboard", methods=["GET", "POST"])
 @role_required("Lender")
 def lender_dashboard():
@@ -133,6 +146,8 @@ def new_listing():
     user = current_user()
 
     if request.method == "POST":
+        if _blocked_for_standing(user):
+            return redirect(url_for("lender.lender_dashboard"))
         name = request.form.get("name", "").strip()
         condition = request.form.get("condition", "")
         description = request.form.get("description", "").strip()
@@ -178,7 +193,16 @@ def new_listing():
             item.available_to = datetime.datetime.strptime(available_to, "%Y-%m-%d")
 
         item.save()
-        flash("Item listed successfully.", "success")
+        notify_admins(
+            "moderation",
+            "New listing awaiting review",
+            f"{user.name} submitted '{item.name}'.",
+            url_for("admin.listings", status="Pending"),
+        )
+        flash(
+            "Item submitted. It will appear in renter search once an admin approves it.",
+            "success",
+        )
         return redirect(url_for("lender.lender_dashboard"))
 
     return render_template("lender_new_listing.html", user=user)
@@ -237,6 +261,16 @@ def add_item_slot(item_id):
         return redirect(url_for("lender.lender_dashboard"))
 
     AvailabilitySlot(lender=user, item=item, starts_at=starts_at, ends_at=ends_at, note=note).save()
+
+    # Waitlist opening: everyone who wishlisted this item hears about the
+    # new window straight away.
+    if item.moderation_status == "Approved" and item.is_available:
+        notify_waitlist(
+            item,
+            f"New pickup window for '{item.name}'",
+            starts_at.strftime("Opens %d %b %Y at %I:%M %p"),
+        )
+
     flash("Availability slot added.", "success")
     return redirect(url_for("lender.lender_dashboard"))
 #23101007
@@ -260,6 +294,8 @@ def delete_item_slot(slot_id):
 @role_required("Lender")
 def create_item():
     user = current_user()
+    if _blocked_for_standing(user):
+        return redirect(url_for("lender.lender_dashboard"))
 
     name = request.form.get("name", "").strip()
     condition = request.form.get("condition", "")
@@ -306,7 +342,16 @@ def create_item():
         item.available_to = datetime.datetime.strptime(available_to, "%Y-%m-%d")
 
     item.save()
-    flash("Item listed successfully.", "success")
+    notify_admins(
+        "moderation",
+        "New listing awaiting review",
+        f"{user.name} submitted '{item.name}'.",
+        url_for("admin.listings", status="Pending"),
+    )
+    flash(
+        "Item submitted. It will appear in renter search once an admin approves it.",
+        "success",
+    )
     return redirect(url_for("lender.lender_dashboard"))
 
 
@@ -362,9 +407,28 @@ def update_item(item_id):
         datetime.datetime.strptime(available_to, "%Y-%m-%d") if available_to else None
     )
     item.updated_at = datetime.datetime.utcnow()
+
+    # Editing a listing invalidates the previous review, so it goes back into
+    # the moderation queue rather than silently keeping its approved status.
+    requeued = item.moderation_status != "Pending"
+    if requeued:
+        item.moderation_status = "Pending"
+        item.moderation_note = ""
+        item.reviewed_at = None
+        item.reviewed_by = None
+
     item.save()
 
-    flash("Item updated.", "success")
+    if requeued:
+        notify_admins(
+            "moderation",
+            "Edited listing awaiting review",
+            f"{user.name} changed '{item.name}'.",
+            url_for("admin.listings", status="Pending"),
+        )
+        flash("Item updated and sent back for admin review.", "success")
+    else:
+        flash("Item updated.", "success")
     return redirect(url_for("lender.lender_dashboard"))
 
 

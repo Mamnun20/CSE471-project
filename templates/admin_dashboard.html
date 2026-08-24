@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Admin panel &middot; BharaKorbo{% endblock %}
+
+{% block extra_head %}
+<style>
+  .kpi {
+    border: 1.5px solid var(--line);
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+    padding: 16px 18px;
+  }
+  .kpi-value {
+    font-family: 'Fraunces', serif;
+    font-size: 1.9rem;
+    line-height: 1.1;
+    color: var(--forest);
+  }
+  .kpi-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  .kpi.alert { border-color: #e6ce9f; background: var(--mustard-bg); }
+  .kpi.alert .kpi-value { color: var(--mustard); }
+  .queue-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    background: var(--bg);
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell space-y-6">
+
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <div class="dashboard-pill mb-3">Administrator</div>
+      <h1 class="dashboard-title">Moderation control panel</h1>
+      <p class="dashboard-sub mt-2">Approve listings, answer queries and complaints, and manage account standing across BharaKorbo.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="{{ url_for('admin.listings') }}" class="dashboard-btn dashboard-btn-primary">Review listings</a>
+      <a href="{{ url_for('admin.tickets') }}" class="dashboard-btn dashboard-btn-secondary">Support inbox</a>
+      <a href="{{ url_for('admin.users') }}" class="dashboard-btn dashboard-btn-secondary">Users</a>
+    </div>
+  </div>
+
+  <!-- Counters -->
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="kpi {% if stats.pending_listings %}alert{% endif %}">
+      <p class="kpi-label">Listings awaiting review</p>
+      <p class="kpi-value mt-1">{{ stats.pending_listings }}</p>
+      <a href="{{ url_for('admin.listings', status='Pending') }}" class="text-xs font-medium text-brand-700 hover:underline">Open the queue</a>
+    </div>
+    <div class="kpi {% if stats.open_tickets %}alert{% endif %}">
+      <p class="kpi-label">Open tickets</p>
+      <p class="kpi-value mt-1">{{ stats.open_tickets }}</p>
+      <p class="text-xs text-brand-900/50">{{ stats.in_progress_tickets }} in progress, {{ stats.resolved_tickets }} resolved</p>
+    </div>
+    <div class="kpi">
+      <p class="kpi-label">Active users</p>
+      <p class="kpi-value mt-1">{{ stats.total_users }}</p>
+      <p class="text-xs text-brand-900/50">{{ stats.lenders }} lenders, {{ stats.renters }} renters</p>
+    </div>
+    <div class="kpi {% if stats.suspended_users %}alert{% endif %}">
+      <p class="kpi-label">Restricted accounts</p>
+      <p class="kpi-value mt-1">{{ stats.restricted_users }}</p>
+      <p class="text-xs text-brand-900/50">{{ stats.suspended_users }} suspended</p>
+    </div>
+  </div>
+
+  <div class="grid gap-6 xl:grid-cols-2">
+    <!-- Pending listings -->
+    <div class="dashboard-card p-6">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="font-display font-600 text-lg text-brand-900">Next in the listing queue</h2>
+        <span class="dashboard-pill">{{ stats.pending_listings }} waiting</span>
+      </div>
+
+      {% if not pending_items %}
+        <p class="mt-4 text-sm text-brand-900/50">The queue is clear. Every listing has been reviewed.</p>
+      {% else %}
+        <div class="mt-4 space-y-2">
+          {% for item in pending_items %}
+            <div class="queue-row">
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-brand-900 truncate">{{ item.name }}</p>
+                <p class="text-xs text-brand-900/50">
+                  {{ item.lender.name }} &middot; ৳{{ "%.2f"|format(item.rental_fee) }} / day
+                  &middot; submitted {{ item.created_at.strftime('%d %b %Y') }}
+                </p>
+              </div>
+              <form method="POST" action="{{ url_for('admin.moderate_listing', item_id=item.id) }}" class="flex gap-2 shrink-0">
+                <input type="hidden" name="return_to" value="Pending" />
+                <button type="submit" name="decision" value="Approved" class="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700">Approve</button>
+                <button type="submit" name="decision" value="Rejected" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">Reject</button>
+              </form>
+            </div>
+          {% endfor %}
+        </div>
+        <a href="{{ url_for('admin.listings', status='Pending') }}" class="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline">Review all with notes &rarr;</a>
+      {% endif %}
+    </div>
+
+    <!-- Open tickets -->
+    <div class="dashboard-card p-6">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="font-display font-600 text-lg text-brand-900">Latest queries &amp; complaints</h2>
+        <span class="dashboard-pill">{{ stats.open_tickets }} open</span>
+      </div>
+
+      {% if not open_tickets %}
+        <p class="mt-4 text-sm text-brand-900/50">No open tickets. Nothing needs your attention right now.</p>
+      {% else %}
+        <div class="mt-4 space-y-2">
+          {% for ticket in open_tickets %}
+            <a href="{{ url_for('admin.ticket_detail', ticket_id=ticket.id) }}" class="queue-row hover:bg-white">
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-brand-900 truncate">{{ ticket.subject }}</p>
+                <p class="text-xs text-brand-900/50">
+                  {{ ticket.category }} &middot; {{ ticket.reporter.name }} &middot; {{ ticket.created_at.strftime('%d %b %Y') }}
+                </p>
+              </div>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100 shrink-0">{{ ticket.status }}</span>
+            </a>
+          {% endfor %}
+        </div>
+        <a href="{{ url_for('admin.tickets') }}" class="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline">Open the support inbox &rarr;</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="dashboard-card p-6">
+    <h2 class="font-display font-600 text-lg text-brand-900">How moderation affects the marketplace</h2>
+    <div class="mt-4 grid gap-3 sm:grid-cols-3 text-sm text-brand-900/70">
+      <div class="rounded-xl border border-brand-100 bg-brand-50 p-3">
+        <p class="font-medium text-brand-900 mb-1">Approval gate</p>
+        A listing stays out of renter search until it is approved here. Editing an approved listing sends it back to this queue.
+      </div>
+      <div class="rounded-xl border border-brand-100 bg-brand-50 p-3">
+        <p class="font-medium text-brand-900 mb-1">Lender standing</p>
+        Suspending a lender hides every listing they own from search and blocks new bookings against them.
+      </div>
+      <div class="rounded-xl border border-brand-100 bg-brand-50 p-3">
+        <p class="font-medium text-brand-900 mb-1">Renter standing</p>
+        Only renters in good standing can book. Warned and suspended renters are refused at the booking API.
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}{{ ticket.subject }} &middot; Admin{% endblock %}
+
+{% block extra_head %}
+<style>
+  .msg { border-radius: 14px; padding: 12px 14px; border: 1.5px solid var(--line); }
+  .msg.admin { background: #e8f3f1; border-color: #b9dcd7; }
+  .msg.user { background: var(--bg); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell space-y-6">
+
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <div class="dashboard-pill mb-3">{{ ticket.category }}</div>
+      <h1 class="dashboard-title">{{ ticket.subject }}</h1>
+      <p class="dashboard-sub mt-2">
+        Raised by {{ ticket.reporter.name }} ({{ ticket.reporter.role }}) on {{ ticket.created_at.strftime('%d %b %Y, %I:%M %p') }}
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <span class="dashboard-chip active">{{ ticket.status }}</span>
+      <a href="{{ url_for('admin.tickets') }}" class="dashboard-btn dashboard-btn-secondary">Back to inbox</a>
+    </div>
+  </div>
+
+  <div class="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+
+    <!-- Conversation -->
+    <div class="dashboard-card p-6 space-y-4">
+      <h2 class="font-display font-600 text-lg text-brand-900">Conversation</h2>
+
+      <div class="space-y-3">
+        {% for message in ticket.messages %}
+          <div class="msg {{ 'admin' if message.author_role == 'Admin' else 'user' }}">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-sm font-medium text-brand-900">
+                {{ message.author.name if message.author else 'Removed user' }}
+                <span class="text-xs font-normal text-brand-900/50">{{ message.author_role }}</span>
+              </p>
+              <span class="text-xs text-brand-900/50">{{ message.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+            </div>
+            <p class="mt-2 text-sm text-brand-900/80 whitespace-pre-line">{{ message.body }}</p>
+          </div>
+        {% endfor %}
+      </div>
+
+      <form method="POST" class="space-y-3 pt-2 border-t border-brand-100">
+        <div>
+          <label class="block text-xs font-medium text-brand-900/60 mb-1">Reply to {{ ticket.reporter.name }}</label>
+          <textarea name="reply" rows="4" class="dashboard-input" placeholder="Your response is pushed to them as a live notification."></textarea>
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+          <div>
+            <label class="block text-xs font-medium text-brand-900/60 mb-1">Set status</label>
+            <select name="status" class="dashboard-input" style="width: 180px;">
+              {% for state in statuses %}
+                <option value="{{ state }}" {% if ticket.status == state %}selected{% endif %}>{{ state }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="dashboard-btn dashboard-btn-primary">Send &amp; update</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Actions -->
+    <div class="space-y-6">
+      {% if ticket.about_item %}
+        <div class="dashboard-card p-5">
+          <h2 class="font-display font-600 text-lg text-brand-900">Listing in question</h2>
+          <p class="mt-2 text-sm font-medium text-brand-900">{{ ticket.about_item.name }}</p>
+          <p class="text-xs text-brand-900/50">
+            ৳{{ "%.2f"|format(ticket.about_item.rental_fee) }} / day &middot; {{ ticket.about_item.moderation_status }}
+          </p>
+          <form method="POST" action="{{ url_for('admin.moderate_listing', item_id=ticket.about_item.id) }}" class="mt-3 space-y-2">
+            <input type="text" name="note" placeholder="Note to the lender" class="dashboard-input" />
+            <div class="flex gap-2">
+              <button type="submit" name="decision" value="Rejected" class="dashboard-btn text-xs" style="background:#fbeaea;color:#a13b3b;border:1.5px solid #efc9c9;">Take listing down</button>
+              <button type="submit" name="decision" value="Approved" class="dashboard-btn dashboard-btn-primary text-xs">Keep it live</button>
+            </div>
+          </form>
+        </div>
+      {% endif %}
+
+      {% if subject_user %}
+        <div class="dashboard-card p-5">
+          <h2 class="font-display font-600 text-lg text-brand-900">Account under review</h2>
+          <p class="mt-2 text-sm font-medium text-brand-900">{{ subject_user.name }}</p>
+          <p class="text-xs text-brand-900/50">{{ subject_user.email }} &middot; {{ subject_user.role }}</p>
+          <p class="mt-2">
+            <span class="text-xs px-2 py-0.5 rounded-full border
+              {% if subject_user.standing == 'Good' %}bg-green-50 text-green-700 border-green-200
+              {% elif subject_user.standing == 'Warned' %}bg-yellow-50 text-yellow-700 border-yellow-200
+              {% else %}bg-red-50 text-red-700 border-red-200{% endif %}">Currently {{ subject_user.standing }}</span>
+          </p>
+
+          {% if subject_stats %}
+            <div class="mt-4 grid grid-cols-2 gap-2 text-xs text-brand-900/60">
+              <div class="rounded-lg border border-brand-100 bg-brand-50 p-2">Listings: <span class="font-semibold text-brand-900">{{ subject_stats.listings }}</span></div>
+              <div class="rounded-lg border border-brand-100 bg-brand-50 p-2">Reviews: <span class="font-semibold text-brand-900">{{ subject_stats.reviews_received }}</span></div>
+              <div class="rounded-lg border border-brand-100 bg-brand-50 p-2">Bookings made: <span class="font-semibold text-brand-900">{{ subject_stats.bookings_as_renter }}</span></div>
+              <div class="rounded-lg border border-brand-100 bg-brand-50 p-2">Bookings received: <span class="font-semibold text-brand-900">{{ subject_stats.bookings_as_lender }}</span></div>
+              <div class="rounded-lg border border-brand-100 bg-brand-50 p-2">Cancellations: <span class="font-semibold text-brand-900">{{ subject_stats.cancelled }}</span></div>
+              <div class="rounded-lg border border-brand-100 bg-brand-50 p-2">Prior complaints: <span class="font-semibold text-brand-900">{{ subject_stats.prior_complaints }}</span></div>
+            </div>
+          {% endif %}
+
+          <form method="POST" action="{{ url_for('admin.set_standing', user_id=subject_user.id) }}" class="mt-4 space-y-2">
+            <input type="hidden" name="ticket_id" value="{{ ticket.id }}" />
+            <label class="block text-xs font-medium text-brand-900/60">Action to take</label>
+            <select name="standing" class="dashboard-input">
+              {% for state in standings %}
+                <option value="{{ state }}" {% if subject_user.standing == state %}selected{% endif %}>{{ state }}</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="note" placeholder="Reason shown to the user" class="dashboard-input" />
+            <button type="submit" class="dashboard-btn dashboard-btn-primary w-full">Apply &amp; record on ticket</button>
+          </form>
+        </div>
+      {% endif %}
+
+      <div class="dashboard-card p-5">
+        <h2 class="font-display font-600 text-lg text-brand-900">Ticket record</h2>
+        <dl class="mt-3 space-y-2 text-sm text-brand-900/70">
+          <div class="flex justify-between gap-3"><dt>Status</dt><dd class="font-medium text-brand-900">{{ ticket.status }}</dd></div>
+          <div class="flex justify-between gap-3"><dt>Category</dt><dd class="font-medium text-brand-900">{{ ticket.category }}</dd></div>
+          <div class="flex justify-between gap-3"><dt>Opened</dt><dd class="font-medium text-brand-900">{{ ticket.created_at.strftime('%d %b %Y') }}</dd></div>
+          <div class="flex justify-between gap-3"><dt>Updated</dt><dd class="font-medium text-brand-900">{{ ticket.updated_at.strftime('%d %b %Y') }}</dd></div>
+          {% if ticket.handled_by %}
+            <div class="flex justify-between gap-3"><dt>Handled by</dt><dd class="font-medium text-brand-900">{{ ticket.handled_by.name }}</dd></div>
+          {% endif %}
+          {% if ticket.action_taken %}
+            <div class="pt-2 border-t border-brand-100"><dt class="text-xs text-brand-900/50">Action taken</dt><dd class="font-medium text-brand-900 mt-1">{{ ticket.action_taken }}</dd></div>
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

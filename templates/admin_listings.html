@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Listing moderation &middot; BharaKorbo{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell space-y-6">
+
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <div class="dashboard-pill mb-3">Listing moderation</div>
+      <h1 class="dashboard-title">Review submitted listings</h1>
+      <p class="dashboard-sub mt-2">Approved listings become searchable and bookable. Rejected ones stay hidden until the lender edits and resubmits.</p>
+    </div>
+    <a href="{{ url_for('admin.dashboard') }}" class="dashboard-btn dashboard-btn-secondary">Back to panel</a>
+  </div>
+
+  <!-- Filters -->
+  <div class="dashboard-card p-4 sm:p-5">
+    <div class="flex flex-wrap items-center gap-2">
+      {% for state in statuses %}
+        <a href="{{ url_for('admin.listings', status=state) }}"
+           class="dashboard-chip {% if status == state %}active{% endif %}">
+          {{ state }} ({{ counts[state] }})
+        </a>
+      {% endfor %}
+
+      <form method="GET" action="{{ url_for('admin.listings') }}" class="ml-auto flex gap-2">
+        <input type="hidden" name="status" value="{{ status }}" />
+        <input type="text" name="q" value="{{ search }}" placeholder="Search by item name" class="dashboard-input" style="width: 220px;" />
+        <button type="submit" class="dashboard-btn dashboard-btn-secondary">Search</button>
+      </form>
+    </div>
+  </div>
+
+  {% if not items %}
+    <div class="dashboard-card p-10 text-center text-sm text-brand-900/50">
+      No {{ status|lower }} listings{% if search %} matching "{{ search }}"{% endif %}.
+    </div>
+  {% else %}
+
+    {% if status == 'Pending' %}
+      <form method="POST" action="{{ url_for('admin.bulk_moderate') }}" id="bulkForm">
+        <div class="dashboard-card p-4 mb-4 flex flex-wrap items-center gap-3">
+          <label class="flex items-center gap-2 text-sm text-brand-900/70">
+            <input type="checkbox" id="selectAll" class="accent-brand-600" /> Select all on this page
+          </label>
+          <div class="ml-auto flex gap-2">
+            <button type="submit" name="decision" value="Approved" class="dashboard-btn dashboard-btn-primary">Approve selected</button>
+            <button type="submit" name="decision" value="Rejected" class="dashboard-btn" style="background:#fbeaea;color:#a13b3b;border:1.5px solid #efc9c9;">Reject selected</button>
+          </div>
+        </div>
+    {% endif %}
+
+    <div class="grid gap-4 lg:grid-cols-2">
+      {% for item in items %}
+        <article class="dashboard-card overflow-hidden">
+          <div class="grid gap-0 sm:grid-cols-[150px_minmax(0,1fr)]">
+            <div class="bg-brand-50 aspect-[4/3] sm:aspect-auto">
+              {% if item.media %}
+                <img src="{{ item.media[0] }}" alt="{{ item.name }}" class="h-full w-full object-cover" />
+              {% else %}
+                <div class="flex h-full w-full items-center justify-center text-xs text-brand-700 p-4 text-center">No image supplied</div>
+              {% endif %}
+            </div>
+
+            <div class="p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    {% if status == 'Pending' %}
+                      <input type="checkbox" form="bulkForm" name="item_ids" value="{{ item.id }}" class="bulk-check accent-brand-600" />
+                    {% endif %}
+                    <p class="font-display font-600 text-sm text-brand-900 truncate">{{ item.name }}</p>
+                  </div>
+                  <p class="text-xs text-brand-900/50 mt-1">
+                    {{ item.lender.name }} &middot; {{ item.lender.email }}
+                    {% if item.lender.standing != 'Good' %}
+                      <span class="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">{{ item.lender.standing }}</span>
+                    {% endif %}
+                  </p>
+                </div>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-100 shrink-0">{{ item.condition }}</span>
+              </div>
+
+              <div class="text-xs text-brand-900/60 space-y-1">
+                <p><span class="font-medium text-brand-900">৳{{ "%.2f"|format(item.rental_fee) }}</span> / day</p>
+                {% if item.location %}<p>Pickup: {{ item.location }}</p>{% endif %}
+                <p>Submitted {{ item.created_at.strftime('%d %b %Y, %I:%M %p') }}</p>
+                {% if item.reviewed_at %}
+                  <p>Last reviewed {{ item.reviewed_at.strftime('%d %b %Y') }}{% if item.reviewed_by %} by {{ item.reviewed_by.name }}{% endif %}</p>
+                {% endif %}
+              </div>
+
+              <div class="rounded-xl bg-brand-50 p-2 text-[12px] text-brand-900/70">
+                {{ item.description or 'No description provided.' }}
+              </div>
+
+              {% if item.moderation_note %}
+                <p class="text-xs text-brand-900/60"><span class="font-medium">Previous note:</span> {{ item.moderation_note }}</p>
+              {% endif %}
+
+              <form method="POST" action="{{ url_for('admin.moderate_listing', item_id=item.id) }}" class="space-y-2">
+                <input type="hidden" name="return_to" value="{{ status }}" />
+                <input type="text" name="note" placeholder="Note to the lender (optional, sent with the alert)" class="dashboard-input" />
+                <div class="flex flex-wrap gap-2">
+                  {% if item.moderation_status != 'Approved' %}
+                    <button type="submit" name="decision" value="Approved" class="dashboard-btn dashboard-btn-primary text-xs">Approve</button>
+                  {% endif %}
+                  {% if item.moderation_status != 'Rejected' %}
+                    <button type="submit" name="decision" value="Rejected" class="dashboard-btn text-xs" style="background:#fbeaea;color:#a13b3b;border:1.5px solid #efc9c9;">Reject</button>
+                  {% endif %}
+                  {% if item.moderation_status != 'Pending' %}
+                    <button type="submit" name="decision" value="Pending" class="dashboard-btn dashboard-btn-secondary text-xs">Back to queue</button>
+                  {% endif %}
+                </div>
+              </form>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+
+    {% if status == 'Pending' %}
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+
+<script>
+  const selectAll = document.getElementById("selectAll");
+  if (selectAll) {
+    selectAll.addEventListener("change", () => {
+      document.querySelectorAll(".bulk-check").forEach((box) => { box.checked = selectAll.checked; });
+    });
+  }
+</script>
+{% endblock %}

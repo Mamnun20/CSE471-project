@@ -7,6 +7,7 @@ from mongoengine.queryset.visitor import Q
 
 from models import User, Item, WishlistItem, Review, AvailabilitySlot, ItemBooking
 from modules.uploads import save_upload_file
+from modules.notifications import notify, notify_waitlist
 
 renter_bp = Blueprint("renter", __name__, template_folder="../templates")
 
@@ -54,6 +55,51 @@ def api_role_required(role):
         return wrapped
 
     return decorator
+
+
+
+def _visible_lender_ids():
+    """Ids of lenders whose listings renters are allowed to see.
+
+    Admin moderation gate #1: a lender who has been suspended disappears from
+    search entirely. Warned lenders stay visible - a warning is a caution, not
+    a ban.
+    """
+    return [u.id for u in User.objects(role="Lender", standing__ne="Suspended").only("id")]
+
+
+def _visible_items_query():
+    """Base query every renter-facing item lookup starts from.
+
+    Admin moderation gate #2: only listings an administrator has approved are
+    ever returned.
+    """
+    return Q(is_available=True) & Q(moderation_status="Approved") & Q(
+        lender__in=_visible_lender_ids()
+    )
+
+
+def _booking_block_reason(user, item):
+    """Why this renter may not book this item, or None if they may.
+
+    Good standing is required on both sides of the transaction.
+    """
+    if not user.in_good_standing:
+        if user.standing == "Suspended":
+            return "Your account is suspended, so you cannot make bookings."
+        return (
+            "Your account has a warning on it. Resolve it from the support page "
+            "before booking again."
+        )
+    if item.moderation_status != "Approved":
+        return "This listing is still awaiting admin approval."
+    try:
+        lender = item.lender
+    except Exception:
+        lender = None
+    if not lender or lender.standing == "Suspended":
+        return "This lender is not currently accepting bookings."
+    return None
 
 
 def _parse_float(value):
@@ -186,7 +232,7 @@ def _filter_items_from_request():
     available_end_raw = request.args.get("available_end", "").strip()
     available_week_raw = request.args.get("available_week", "").strip()
 
-    query = Q(is_available=True)
+    query = _visible_items_query()
 
     if search_term:
         query &= Q(name__icontains=search_term) | Q(description__icontains=search_term) | Q(location__icontains=search_term)
@@ -293,9 +339,9 @@ def renter_dashboard():
 @role_required("Renter")
 def item_detail(item_id):
     user = current_user()
-    item = Item.objects(id=item_id, is_available=True).first()
+    item = Item.objects(_visible_items_query() & Q(id=item_id)).first()
     if not item:
-        flash("Item not found.", "error")
+        flash("Item not found, or it is not approved for renting yet.", "error")
         return redirect(url_for("renter.renter_dashboard"))
 
     if request.method == "POST":
@@ -328,7 +374,10 @@ def item_detail(item_id):
     slots = slots_by_item.get(str(item.id), [])
     wishlisted = WishlistItem.objects(renter=user, item=item).first() is not None
     existing_review = Review.objects(reviewer=user, item=item).first()
-    related_items = list(Item.objects(lender=item.lender, is_available=True, id__ne=item.id).order_by("-created_at")[:3])
+    related_items = list(
+        Item.objects(_visible_items_query() & Q(lender=item.lender) & Q(id__ne=item.id))
+        .order_by("-created_at")[:3]
+    )
     related_items, _, _, _ = _add_item_stats(related_items)
 
     return render_template(
@@ -351,8 +400,14 @@ def lender_profile_public(lender_id):
     if not lender:
         flash("Lender profile not found.", "error")
         return redirect(url_for("renter.renter_dashboard"))
+    if lender.standing == "Suspended":
+        flash("That lender is not currently active on BharaKorbo.", "error")
+        return redirect(url_for("renter.renter_dashboard"))
 
-    items = list(Item.objects(lender=lender).order_by("-created_at"))
+    # Only approved listings are shown on a public profile.
+    items = list(
+        Item.objects(lender=lender, moderation_status="Approved").order_by("-created_at")
+    )
     items, reviews_by_item, reviews_by_lender, slots_by_item = _add_item_stats(items)
     reviews = reviews_by_lender.get(str(lender.id), [])
     all_slots = []
@@ -502,7 +557,7 @@ def api_items_by_availability():
     if requested_end and not requested_start:
         requested_start = requested_end - datetime.timedelta(hours=23, minutes=59, seconds=59)
 
-    items = list(Item.objects(is_available=True).order_by("-created_at"))
+    items = list(Item.objects(_visible_items_query()).order_by("-created_at"))
     items, _, _, _ = _add_item_stats(items)
 
     if requested_start and requested_end:
@@ -585,6 +640,12 @@ def api_create_item_booking(item_id):
     if not item:
         return jsonify({"error": "Item not found or unavailable."}), 404
 
+    # Admin moderation gate #3: both sides must be in good standing before
+    # money and property change hands.
+    block_reason = _booking_block_reason(user, item)
+    if block_reason:
+        return jsonify({"error": block_reason}), 403
+
     payload = request.get_json(silent=True) or {}
     starts_at_raw = payload.get("starts_at")
     ends_at_raw = payload.get("ends_at")
@@ -641,6 +702,16 @@ def api_create_item_booking(item_id):
         matching_slot.is_booked = True
         matching_slot.save()
 
+    # Live alert: the lender hears about the request the moment it lands.
+    notify(
+        item.lender,
+        "booking",
+        f"New booking request for '{item.name}'",
+        f"{user.name} booked {starts_at.strftime('%d %b %Y %I:%M %p')} "
+        f"to {ends_at.strftime('%d %b %Y %I:%M %p')} - Tk {total_price:.2f}.",
+        url_for("lender.lender_dashboard"),
+    )
+
     return jsonify({"message": "Booking confirmed.", "booking": _booking_to_payload(booking)}), 201
 
 
@@ -675,4 +746,31 @@ def api_cancel_renter_booking(booking_id):
     booking.status = "Cancelled"
     booking.updated_at = datetime.datetime.utcnow()
     booking.save()
+
+    # Free the slot back up so somebody else can take it.
+    freed_slot = AvailabilitySlot.objects(
+        item=booking.item,
+        is_booked=True,
+        starts_at__lte=booking.starts_at,
+        ends_at__gte=booking.ends_at,
+    ).first()
+    if freed_slot:
+        freed_slot.is_booked = False
+        freed_slot.save()
+
+    notify(
+        booking.lender,
+        "booking",
+        f"Booking cancelled for '{booking.item.name}'",
+        f"{user.name} cancelled {booking.starts_at.strftime('%d %b %Y')}.",
+        url_for("lender.lender_dashboard"),
+    )
+
+    # Waitlist opening: tell everyone holding this item on their wishlist.
+    notify_waitlist(
+        booking.item,
+        f"'{booking.item.name}' just freed up",
+        f"A booking for {booking.starts_at.strftime('%d %b %Y')} was cancelled.",
+    )
+
     return jsonify({"message": "Booking cancelled.", "booking": _booking_to_payload(booking)})

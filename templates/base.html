@@ -184,6 +184,88 @@
     box-shadow: var(--shadow);
   }
 
+  .bell-wrap { position: relative; }
+
+  .bell-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    border: 1.5px solid var(--line);
+    background: var(--paper);
+    cursor: pointer;
+  }
+
+  .bell-btn:hover { background: var(--bg); }
+
+  .bell-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #c0392b;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .bell-badge.show { display: inline-flex; }
+
+  .bell-panel {
+    position: absolute;
+    right: 0;
+    top: 46px;
+    width: 340px;
+    max-height: 420px;
+    overflow-y: auto;
+    background: var(--paper);
+    border: 1.5px solid var(--line-strong);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 10px;
+    z-index: 60;
+    display: none;
+  }
+
+  .bell-panel.open { display: block; }
+
+  .bell-item {
+    display: block;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    text-decoration: none;
+  }
+
+  .bell-item:hover { background: var(--bg); }
+  .bell-item.unread { background: var(--mustard-bg); border-color: #e6ce9f; }
+
+  .bell-empty {
+    padding: 24px 10px;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+  }
+
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #b6b0a0;
+    display: inline-block;
+  }
+
+  .live-dot.on { background: #2f8f5b; }
+
   .profile-avatar {
     display: inline-flex;
     align-items: center;
@@ -220,9 +302,49 @@
           <a href="{{ url_for('renter.renter_dashboard') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Browse</a>
         {% elif session.get('role') == 'Lender' %}
           <a href="{{ url_for('lender.lender_dashboard') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Dashboard</a>
+          <a href="{{ url_for('lender.analytics') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Analytics</a>
+        {% elif session.get('role') == 'Admin' %}
+          <a href="{{ url_for('admin.dashboard') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Admin</a>
+          <a href="{{ url_for('admin.listings') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Listings</a>
+          <a href="{{ url_for('admin.tickets') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Tickets</a>
+          <a href="{{ url_for('admin.users') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Users</a>
+        {% endif %}
+        {% if session.get('role') != 'Admin' %}
+          <a href="{{ url_for('support.my_tickets') }}" class="text-sm font-medium text-brand-700 hover:text-brand-900 hidden sm:inline-flex">Support</a>
         {% endif %}
       <!--#23101007-->
-        {% set profile_route = url_for('lender.profile') if session.get('role') == 'Lender' else url_for('renter.profile') %}
+
+        <!-- Live notification bell -->
+        <div class="bell-wrap">
+          <button type="button" id="bellBtn" class="bell-btn" aria-label="Notifications" aria-expanded="false">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#2F4A3C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span id="bellBadge" class="bell-badge {% if unread_notifications %}show{% endif %}">{{ unread_notifications }}</span>
+          </button>
+
+          <div id="bellPanel" class="bell-panel">
+            <div class="flex items-center justify-between px-2 py-1">
+              <span class="text-sm font-semibold text-brand-900">Notifications</span>
+              <span class="flex items-center gap-2">
+                <span id="liveDot" class="live-dot" title="Live connection"></span>
+                <button type="button" id="markAllBtn" class="text-xs font-medium text-brand-700 hover:underline">Mark all read</button>
+              </span>
+            </div>
+            <div id="bellList" class="mt-1 space-y-1">
+              <div class="bell-empty">Loading...</div>
+            </div>
+            <a href="{{ url_for('notifications.notifications_page') }}" class="block mt-2 text-center text-xs font-medium text-brand-700 hover:underline py-2">See all notifications</a>
+          </div>
+        </div>
+        {% if session.get('role') == 'Admin' %}
+          {% set profile_route = url_for('admin.dashboard') %}
+        {% elif session.get('role') == 'Lender' %}
+          {% set profile_route = url_for('lender.profile') %}
+        {% else %}
+          {% set profile_route = url_for('renter.profile') %}
+        {% endif %}
         <a href="{{ profile_route }}" class="profile-pill">
           <span class="profile-avatar">{{ (current_user.name if current_user else session.get('name', 'U'))[:1]|upper }}</span>
           <span class="hidden sm:block text-sm font-medium text-brand-900">{{ session.get('name') }}</span>
@@ -298,6 +420,154 @@
     BharaKorbo &mdash;
   </div>
 </footer>
+
+
+{% if session.get('user_id') %}
+<!-- ===================== Live notification client ====================== -->
+{% if realtime_enabled %}
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script>
+{% endif %}
+<script>
+(() => {
+  const bellBtn   = document.getElementById("bellBtn");
+  const bellPanel = document.getElementById("bellPanel");
+  const bellList  = document.getElementById("bellList");
+  const bellBadge = document.getElementById("bellBadge");
+  const markAll   = document.getElementById("markAllBtn");
+  const liveDot   = document.getElementById("liveDot");
+  if (!bellBtn) return;
+
+  const realtimeEnabled = {{ 'true' if realtime_enabled else 'false' }};
+  let pollTimer = null;
+
+  const KIND_ICON = {
+    booking: "\u{1F4C5}",
+    moderation: "\u{1F6E1}",
+    support: "\u{1F4AC}",
+    waitlist: "\u{1F514}",
+    system: "\u2139"
+  };
+
+  const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+
+  const timeAgo = (iso) => {
+    const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+    if (seconds < 60) return "just now";
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+    return `${Math.floor(seconds / 86400)}d ago`;
+  };
+
+  const setBadge = (count) => {
+    bellBadge.textContent = count > 99 ? "99+" : count;
+    bellBadge.classList.toggle("show", count > 0);
+  };
+
+  const render = (items) => {
+    if (!items.length) {
+      bellList.innerHTML = '<div class="bell-empty">Nothing yet. Alerts about bookings, listings, and replies land here.</div>';
+      return;
+    }
+    bellList.innerHTML = items.map((n) => `
+      <a class="bell-item ${n.is_read ? "" : "unread"}" href="${escapeHtml(n.link || "#")}" data-id="${n.id}">
+        <div style="display:flex;gap:8px;">
+          <span style="font-size:14px;line-height:1.4">${KIND_ICON[n.kind] || KIND_ICON.system}</span>
+          <span style="flex:1">
+            <span style="display:block;font-size:0.84rem;font-weight:600;color:var(--ink)">${escapeHtml(n.title)}</span>
+            ${n.body ? `<span style="display:block;font-size:0.78rem;color:var(--ink-soft);margin-top:2px">${escapeHtml(n.body)}</span>` : ""}
+            <span style="display:block;font-size:0.7rem;color:var(--ink-soft);margin-top:4px">${timeAgo(n.created_at)}</span>
+          </span>
+        </div>
+      </a>`).join("");
+
+    bellList.querySelectorAll(".bell-item").forEach((el) => {
+      el.addEventListener("click", () => {
+        fetch(`/api/notifications/${el.dataset.id}/read`, { method: "POST" }).catch(() => {});
+      });
+    });
+  };
+
+  const load = async () => {
+    try {
+      const res = await fetch("/api/notifications?limit=15", { headers: { Accept: "application/json" } });
+      if (!res.ok) return;
+      const data = await res.json();
+      setBadge(data.unread);
+      render(data.notifications);
+    } catch (err) { /* offline - try again on the next tick */ }
+  };
+
+  // --- toggle ---
+  bellBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = bellPanel.classList.toggle("open");
+    bellBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) load();
+  });
+  document.addEventListener("click", (e) => {
+    if (!bellPanel.contains(e.target)) bellPanel.classList.remove("open");
+  });
+
+  markAll.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    await fetch("/api/notifications/read-all", { method: "POST" }).catch(() => {});
+    load();
+  });
+
+  // --- transport: Socket.IO first, polling as the safety net ---
+  const startPolling = () => {
+    if (pollTimer) return;
+    pollTimer = setInterval(load, 20000);
+  };
+
+  if (realtimeEnabled && typeof io !== "undefined") {
+    const socket = io({ transports: ["websocket", "polling"] });
+
+    socket.on("connect", () => {
+      liveDot.classList.add("on");
+      liveDot.title = "Live";
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      load();
+    });
+
+    // A push arrives: bump the badge and show a toast without a page reload.
+    socket.on("notification", (payload) => {
+      setBadge(Number(bellBadge.textContent.replace("+", "")) + 1);
+      toast(payload);
+      if (bellPanel.classList.contains("open")) load();
+    });
+
+    socket.on("disconnect", () => {
+      liveDot.classList.remove("on");
+      liveDot.title = "Reconnecting - using polling";
+      startPolling();
+    });
+    socket.on("connect_error", () => { liveDot.classList.remove("on"); startPolling(); });
+  } else {
+    startPolling();
+  }
+
+  // --- toast ---
+  const toast = (n) => {
+    const box = document.createElement("a");
+    box.href = n.link || "#";
+    box.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:80;max-width:320px;padding:12px 14px;border-radius:14px;background:var(--paper);border:1.5px solid var(--line-strong);box-shadow:var(--shadow);text-decoration:none;opacity:0;transform:translateY(8px);transition:all .2s ease";
+    box.innerHTML = `<span style="display:block;font-size:0.84rem;font-weight:600;color:var(--ink)">${escapeHtml(n.title)}</span>` +
+      (n.body ? `<span style="display:block;font-size:0.78rem;color:var(--ink-soft);margin-top:3px">${escapeHtml(n.body)}</span>` : "");
+    document.body.appendChild(box);
+    requestAnimationFrame(() => { box.style.opacity = "1"; box.style.transform = "translateY(0)"; });
+    setTimeout(() => {
+      box.style.opacity = "0";
+      setTimeout(() => box.remove(), 250);
+    }, 6000);
+  };
+
+  load();
+})();
+</script>
+{% endif %}
 
 {% block extra_scripts %}{% endblock %}
 </body>
