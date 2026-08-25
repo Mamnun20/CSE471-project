@@ -10,6 +10,7 @@ from functools import wraps
 from flask import (
     Flask,
     render_template,
+    send_from_directory,
     request,
     redirect,
     url_for,
@@ -22,25 +23,58 @@ from models import User, Notification
 from modules import lender_bp, renter_bp, admin_bp, support_bp, notifications_bp
 from modules.realtime import init_realtime
 
+# --- Configuration --------------------------------------------------------
+# Secrets are read from environment variables first (this is how Vercel,
+# Render, and every other host supplies them). For local development they can
+# instead live in api_keys.py, which is git-ignored so nothing secret is ever
+# committed. Copy api_keys.example.py to api_keys.py and fill it in.
+try:
+    import api_keys
+except ImportError:
+    api_keys = None
+
+
+def get_secret(name, default=""):
+    """Environment variable first, then local api_keys.py, then the default."""
+    value = os.environ.get(name)
+    if value:
+        return value
+    if api_keys is not None:
+        return getattr(api_keys, name, "") or default
+    return default
+
+
+# True when running as a Vercel serverless function. Vercel sets this itself.
+IS_SERVERLESS = bool(os.environ.get("VERCEL"))
+
 app = Flask(__name__, template_folder="templates")
 app.register_blueprint(lender_bp)
 app.register_blueprint(renter_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(support_bp)
 app.register_blueprint(notifications_bp)
-app.config["UPLOAD_FOLDER"] = os.path.join(os.path.dirname(__file__), "static", "uploads")
-os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
-app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
-app.config["GOOGLE_MAPS_API_KEY"] = os.environ.get("GOOGLE_MAPS_API_KEY", "")
 
-# --- Configuration -----------------------------------------------------
-# Fill these in for your local environment (see notes at the end of the
-# delivery for what must be set before running).
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-key-change-me")
-MONGODB_URI = os.environ.get(
-    "MONGODB_URI",
-    "mongodb+srv://arazkhan:araz123@cluster0.esd8rki.mongodb.net/bharakorbo?appName=Cluster0",
+# Serverless filesystems are read-only apart from /tmp, so writing into
+# static/uploads there raises OSError at import and the app never boots.
+app.config["UPLOAD_FOLDER"] = (
+    "/tmp/uploads"
+    if IS_SERVERLESS
+    else os.path.join(os.path.dirname(__file__), "static", "uploads")
 )
+os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+
+# Vercel caps request bodies at 4.5 MB; a 16 MB limit would let a browser
+# start an upload that the platform kills halfway through.
+app.config["MAX_CONTENT_LENGTH"] = (4 * 1024 * 1024) if IS_SERVERLESS else (16 * 1024 * 1024)
+app.config["GOOGLE_MAPS_API_KEY"] = get_secret("GOOGLE_MAPS_API_KEY", "")
+app.config["SECRET_KEY"] = get_secret("SECRET_KEY", "dev-secret-key-change-me")
+
+MONGODB_URI = get_secret("MONGODB_URI")
+if not MONGODB_URI:
+    raise RuntimeError(
+        "MONGODB_URI is not set. Add it as an environment variable, or copy "
+        "api_keys.example.py to api_keys.py and put the connection string there."
+    )
 
 connect(host=MONGODB_URI, serverSelectionTimeoutMS=5000)
 
@@ -88,6 +122,17 @@ def inject_notification_state():
         ).count(),
         "realtime_enabled": socketio is not None,
     }
+
+
+# --- Uploaded media -------------------------------------------------------
+@app.route("/media/<path:filename>")
+def uploaded_media(filename):
+    """Serve an uploaded image.
+
+    Locally this is the same as /static/uploads/..., but on a serverless host
+    the file lives in /tmp, which Flask's static handler does not cover.
+    """
+    return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
 
 
 # --- Root / role-based redirect ------------------------------------------

@@ -10,4 +10,7 @@ def save_upload_file(file_storage):
     filename = f"{uuid.uuid4().hex}{ext}"
     path = os.path.join(current_app.config["UPLOAD_FOLDER"], filename)
     file_storage.save(path)
-    return f"/static/uploads/{filename}"
+    # Served by the /media/<filename> route in app.py, which reads from
+    # UPLOAD_FOLDER wherever that points - static/uploads locally, /tmp on a
+    # serverless host.
+    return f"/media/{filename}"

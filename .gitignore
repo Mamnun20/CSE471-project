@@ -1,0 +1,22 @@
+# Secrets - never commit these
+api_keys.py
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Uploaded media (per-machine, and ephemeral on serverless hosts)
+static/uploads/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Vercel
+.vercel

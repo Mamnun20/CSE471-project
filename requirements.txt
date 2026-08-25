@@ -2,4 +2,8 @@ Flask>=3.0
 mongoengine>=0.28
 Werkzeug>=3.0
 dnspython>=2.6
+
+# Live notifications over Socket.IO. Optional: without it the app still runs
+# and the notification bell falls back to polling every 20 seconds. It is
+# automatically skipped on serverless hosts (see modules/realtime.py).
 flask-socketio>=5.3

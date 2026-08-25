@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+static/uploads/
+bootstrap_admin.py
+*.md
+.vscode/
+.idea/
